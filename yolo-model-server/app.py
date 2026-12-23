@@ -1,71 +1,131 @@
-from fastapi import FastAPI, File, UploadFile, HTTPException
-import numpy as np
-from ultralytics import YOLO
-import io
-from PIL import Image
-
+"""DriveSense local fatigue-inference API (research prototype)."""
+from contextlib import asynccontextmanager
+from pathlib import Path
+from threading import Lock
+import logging
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 
-app = FastAPI()
-model = None
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from PIL import Image, UnidentifiedImageError
+import io
 
-@app.on_event("startup")
-async def startup_event():
-    global model
+logger = logging.getLogger("drivesense.fatigue")
+BASE_DIR = Path(__file__).resolve().parent
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_PIXELS = 20_000_000
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+def load_model(path):
+    # Only use a checkpoint whose provenance and permission you have verified.
+    from ultralytics import YOLO
+    if not path.is_file():
+        raise FileNotFoundError("The configured fatigue model is missing")
+    model = YOLO(str(path))
+    if model.task != "detect":
+        raise ValueError("A YOLO detection checkpoint is required")
+    return model
+
+
+def class_names(model):
+    names = model.names
+    if isinstance(names, dict):
+        return {int(key): str(value) for key, value in names.items()}
+    return {index: str(name) for index, name in enumerate(names)}
+
+
+def decode_image(data):
+    if not data:
+        raise HTTPException(400, "Empty image")
     try:
-        model = YOLO('best.pt')
-        print("Model loaded successfully!")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to load model: {e}")
+        with Image.open(io.BytesIO(data)) as original:
+            if original.format not in ALLOWED_FORMATS:
+                raise HTTPException(415, "Only JPEG, PNG and WebP images are supported")
+            if original.width * original.height > MAX_PIXELS:
+                raise HTTPException(413, "Image pixel limit exceeded")
+            original.load()
+            return original.convert("RGB")
+    except HTTPException:
+        raise
+    except Image.DecompressionBombError:
+        raise HTTPException(413, "Image pixel limit exceeded")
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
+        raise HTTPException(422, "Invalid or corrupt image")
 
-def preprocess_image(image_data: bytes):
-    image = Image.open(io.BytesIO(image_data)).convert("L")
-    image = image.resize((64, 64))
-    image = np.array(image, dtype=np.float32) / 255.0
-    image = np.expand_dims(image, axis=(0, -1))
-    return image
 
-@app.post("/predict")
-async def predict(file: UploadFile = File(...)):
-    print(file)
-    if not file:
-        raise HTTPException(status_code=400, detail="No file uploaded")
+def create_app(model_loader=load_model, model_path=None):
+    path = Path(model_path or os.getenv("DRIVESENSE_MODEL_PATH", BASE_DIR / "best.pt")).resolve()
 
-    image_data = await file.read()
-    image = Image.open(io.BytesIO(image_data))
-    
-    results = model.predict(source=image, imgsz=640, save=False)
-    
-    result = results[0]
-    
-    detections = []
-    for box in result.boxes:
-        detection = {
-            "class_id": int(box.cls[0]),
-            "class_name": result.names[int(box.cls[0])],
-            "confidence": float(box.conf[0]),
-            "bbox": {
-                "x1": float(box.xyxy[0][0]),
-                "y1": float(box.xyxy[0][1]),
-                "x2": float(box.xyxy[0][2]),
-                "y2": float(box.xyxy[0][3])
-            }
-        }
-        detections.append(detection)
-    
-    return {
-        "detections": detections,
-        "image_shape": {
-            "width": result.orig_shape[1],
-            "height": result.orig_shape[0]
-        },
-        "inference_time_ms": result.speed['inference'],
-        "ok": True
-    }
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.model = None
+        app.state.labels = {}
+        app.state.inference_lock = Lock()
+        try:
+            model = model_loader(path)
+            labels = class_names(model)
+            if not labels:
+                raise ValueError("Checkpoint has no labels")
+            app.state.model = model
+            app.state.labels = labels
+            logger.info("Fatigue detection checkpoint loaded (CPU): %s", labels)
+        except Exception:
+            logger.exception("Fatigue model startup failed; inference will return HTTP 503")
+        yield
+        app.state.model = None
 
-@app.get("/health")
-async def health():
-    if model is None:
-        raise HTTPException(status_code=503, detail="Model not loaded")
-    return {"status": "healthy"}
+    app = FastAPI(title="DriveSense Fatigue Detection", version="0.1.0", lifespan=lifespan)
+
+    @app.get("/")
+    def index():
+        return {"service": "DriveSense fatigue detection", "mode": "research prototype"}
+
+    @app.get("/health")
+    def health():
+        if app.state.model is None:
+            raise HTTPException(503, "Model not loaded; inspect server logs")
+        return {"status": "healthy", "device": "cpu", "classes": app.state.labels}
+
+    @app.post("/predict")
+    def predict(file: UploadFile = File(...)):
+        try:
+            if app.state.model is None:
+                raise HTTPException(503, "Model not loaded")
+            data = file.file.read(MAX_IMAGE_BYTES + 1)
+            if len(data) > MAX_IMAGE_BYTES:
+                raise HTTPException(413, "Image exceeds 8 MiB")
+            image = decode_image(data)
+            try:
+                with app.state.inference_lock:
+                    results = app.state.model.predict(source=image, imgsz=640, device="cpu", save=False, verbose=False)
+                    result = results[0]
+                    if result.boxes is None:
+                        raise ValueError("Expected object detection boxes")
+                    detections = []
+                    for box in result.boxes:
+                        class_id = int(box.cls[0])
+                        x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
+                        detections.append({
+                            "class_id": class_id,
+                            "class_name": app.state.labels[class_id],
+                            "confidence": float(box.conf[0]),
+                            "bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+                        })
+                    return {
+                        "detections": detections,
+                        "image_shape": {"width": result.orig_shape[1], "height": result.orig_shape[0]},
+                        "inference_time_ms": float(result.speed.get("inference") or 0),
+                        "ok": True,
+                    }
+            except Exception:
+                logger.exception("Fatigue inference failed")
+                raise HTTPException(500, "Inference failed; inspect server logs")
+            finally:
+                image.close()
+        finally:
+            file.file.close()
+
+    return app
+
+
+app = create_app()

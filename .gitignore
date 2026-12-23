@@ -1,2 +1,20 @@
-
 /.github/
+
+# Local environments and runtime artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+*.safetensors
+*.pt
+*.onnx
+*.zip
+.DS_Store
+Thumbs.db
