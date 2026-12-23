@@ -1,0 +1,122 @@
+[
+  {
+    "text": "Please make the speakers louder",
+    "intent": "volume_up",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "I want the sound to be higher",
+    "intent": "volume_up",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "A bit more volume please",
+    "intent": "volume_up",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Could you make the speakers quieter?",
+    "intent": "volume_down",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Less volume please",
+    "intent": "volume_down",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "The sound is too high, lower it",
+    "intent": "volume_down",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Put some songs on please",
+    "intent": "play_music",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Resume music playback",
+    "intent": "play_music",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "I would like to hear a tune",
+    "intent": "play_music",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Pause the playing song",
+    "intent": "pause_music",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Stop the current audio track",
+    "intent": "pause_music",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Could you pause the songs?",
+    "intent": "pause_music",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Turn the cabin cooler on",
+    "intent": "air_conditioning_on",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Can you enable air conditioning?",
+    "intent": "air_conditioning_on",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "It is hot, start the AC",
+    "intent": "air_conditioning_on",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "The cabin is cold, stop the AC",
+    "intent": "air_conditioning_off",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Switch the cabin air conditioning off",
+    "intent": "air_conditioning_off",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Please disable the cooler",
+    "intent": "air_conditioning_off",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Send a message to my manager",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Accelerate",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Turn on the headlights",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Show traffic information",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Please do not increase volume",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic held-out examples"
+  },
+  {
+    "text": "Turn the volume up and switch on the AC",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic held-out examples"
+  }
+]

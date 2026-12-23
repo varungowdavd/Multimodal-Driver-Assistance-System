@@ -1,0 +1,472 @@
+[
+  {
+    "text": "Increase the volume",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Turn up the volume",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Raise the volume",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Boost the volume",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Volume up",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Crank up the sound",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Louder please",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Amplify the sound",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Make it louder",
+    "intent": "volume_up",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Decrease the volume",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Turn down the volume",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Lower the volume",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Reduce the volume",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Volume down",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Quieter please",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Dim the sound",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Drop the volume",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Make it quieter",
+    "intent": "volume_down",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Play music",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Start playing music",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Play some songs",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Start the music",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Let’s hear some tunes",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Play a song",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Play a track",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Turn on the music",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Begin the music",
+    "intent": "play_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Pause music",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Stop the music",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Hold the music",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Pause the track",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Pause the song",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Stop the playback",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Hold the track",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Stop the tunes",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Pause the sound",
+    "intent": "pause_music",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Turn on the AC",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Start the air conditioning",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Activate the AC",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Switch on the AC",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Power up the air conditioning",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Turn on the air cooler",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Start cooling",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Cool the room",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "AC on please",
+    "intent": "air_conditioning_on",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Turn off the AC",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Stop the air conditioning",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Deactivate the AC",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Switch off the AC",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Power down the air conditioning",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Turn off the air cooler",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Stop cooling",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "AC off please",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "End the cooling",
+    "intent": "air_conditioning_off",
+    "source": "Voice Command Research/TrainingBERT.ipynb"
+  },
+  {
+    "text": "Could you increase the speaker level?",
+    "intent": "volume_up",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "The audio is too soft, turn it up",
+    "intent": "volume_up",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Please raise the sound level",
+    "intent": "volume_up",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "The speakers are too loud",
+    "intent": "volume_down",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Can you lower the sound level?",
+    "intent": "volume_down",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Reduce the speaker level please",
+    "intent": "volume_down",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Put on some music",
+    "intent": "play_music",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Resume my songs",
+    "intent": "play_music",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Start audio playback",
+    "intent": "play_music",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Suspend playback",
+    "intent": "pause_music",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Please pause the current song",
+    "intent": "pause_music",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Can you stop playing music?",
+    "intent": "pause_music",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Enable the cabin AC",
+    "intent": "air_conditioning_on",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Please start the cooling system",
+    "intent": "air_conditioning_on",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Switch the air conditioner on",
+    "intent": "air_conditioning_on",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Disable cabin cooling",
+    "intent": "air_conditioning_off",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Please turn the air conditioner off",
+    "intent": "air_conditioning_off",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Switch off the cooling system",
+    "intent": "air_conditioning_off",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "What is the weather today?",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Open the garage door",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "What time is it?",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Brake the vehicle",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Turn left now",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Call my friend",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Open the windows",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Change the radio station",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Tell me a joke",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Set a timer",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Start the engine",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "What is my speed?",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Do not turn the music on",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Turn on AC and play music",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Hello, how are you?",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Navigate to the airport",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Unlock the car",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "I like music",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "What is the cabin temperature?",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Where am I?",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Please repeat that",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  },
+  {
+    "text": "Do nothing",
+    "intent": "unknown",
+    "source": "Phase 3 synthetic extension"
+  }
+]
