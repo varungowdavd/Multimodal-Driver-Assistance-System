@@ -46,7 +46,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1
 
 # Copy application code
-COPY app.py .
+COPY app.py monitoring.py ./
 
 # Copy model file
 COPY best.pt .

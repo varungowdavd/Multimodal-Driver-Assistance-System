@@ -2,7 +2,7 @@
 
 An academic research prototype integrating camera-based fatigue detection, voice-command understanding, and nearby-driver notifications. The design is based on the original BMS College of Engineering AI & Data Science Phase 2 group project, and the initial repository contains services and research notebooks from that team. This is not a finished or certified driver assistance system.
 
-**Development status:** Phase 1 — fatigue API stabilization. Actual checkpoint inference and hardware tests are still pending.
+**Development status:** Phase 2 — temporal demo monitoring. Inference and camera validation on the actual checkpoint remain pending.
 
 ## Architecture (target design)
 
@@ -23,16 +23,16 @@ flowchart LR
 
 | Component | Status |
 |---|---|
-| `yolo-model-server/` | Existing detection API and best.pt checkpoint; Phase 1 improves CPU setup, input validation, health reporting and automated API tests. Real YOLO output not yet verified. |
+| `yolo-model-server/` | Existing detection API and best.pt checkpoint; Phase 1 improves CPU setup, input validation, health reporting and automated API tests. Phase 2 adds temporal monitoring and a stationary webcam client; real YOLO output not independently verified. |
 | `Voice Command Research/` | Exploratory notebooks. No deployable Whisper/intent-classifier API or fitted logistic regression model verified in the repository. |
 | `geolocation-server/` | Existing Express, Socket.IO and Redis Geo service. Identity binding, validation, stale-location expiry and notification authorization require review. |
 | Mobile application | React Native client is described in the presentation but absent from the repository. |
-| Integration | Not yet verified end to end. Detection results alone do not implement the three-consecutive-observation rule. |
+| Integration | Not yet verified end to end. Phase 2 implements the three-consecutive-observation demo rule with explicit label mappings. GPS integration is pending. |
 
 ## Incremental roadmap
 
 1. **Fatigue inference baseline:** CPU runtime, trusted checkpoint, API contract, real sample images and model-class inspection. See [Phase 1 instructions](PHASE1.md).
-2. **Temporal monitoring:** implement and test scoped, timestamped detection sequences, unknown/no-face states, consecutive detections, cooldown and reset. Confirm actual labels and thresholds first.
+2. **Temporal monitoring:** implemented scoped, timestamped sequences, unknown states, consecutive detections, cooldown and reset. See [Phase 2 instructions](PHASE2.md); confirm actual labels before running the demo.
 3. **Voice command service:** local Whisper, sentence embeddings, training/evaluation of a logistic-regression intent model, unknown intent handling, display-only responses.
 4. **Geolocation service:** explicit consent, synthetic location sessions, validation, expiration, proximity tests and access controls. Support an intentional local demo mode without Redis; retain Redis-based adapter when tested.
 5. **Integrated client:** first a desktop/browser demo for a stationary test, then React Native mobile app if appropriate. Demonstrate camera, commands and synthetic notifications.

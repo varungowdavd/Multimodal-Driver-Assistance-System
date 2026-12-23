@@ -8,6 +8,7 @@ import os
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 import io
+from monitoring import SessionRegistry, install_monitor_routes
 
 logger = logging.getLogger("drivesense.fatigue")
 BASE_DIR = Path(__file__).resolve().parent
@@ -61,6 +62,7 @@ def create_app(model_loader=load_model, model_path=None):
         app.state.model = None
         app.state.labels = {}
         app.state.inference_lock = Lock()
+        app.state.monitors = SessionRegistry()
         try:
             model = model_loader(path)
             labels = class_names(model)
@@ -74,7 +76,7 @@ def create_app(model_loader=load_model, model_path=None):
         yield
         app.state.model = None
 
-    app = FastAPI(title="DriveSense Fatigue Detection", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="DriveSense Fatigue Detection", version="0.2.0", lifespan=lifespan)
 
     @app.get("/")
     def index():
@@ -125,6 +127,7 @@ def create_app(model_loader=load_model, model_path=None):
         finally:
             file.file.close()
 
+    install_monitor_routes(app, predict)
     return app
 
 

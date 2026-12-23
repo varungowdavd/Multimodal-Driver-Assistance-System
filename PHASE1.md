@@ -39,7 +39,7 @@ CPU wheel versions match the original project's PyTorch and torchvision pins. Se
 python -m unittest discover -s tests -v
 ```
 
-Expected: 11 tests, OK. These tests use a synthetic predictor and do not prove model accuracy or checkpoint compatibility. Tests intentionally exercise missing-model and inference-error scenarios, so log messages from these tests are expected.
+Expected: 11 tests on the Phase 1 revision, or 23 with Phase 2 installed, OK. These tests use a synthetic predictor and do not prove model accuracy or checkpoint compatibility. Tests intentionally exercise missing-model and inference-error scenarios, so log messages from these tests are expected.
 
 ## Step 4. Run the actual checkpoint
 
@@ -71,4 +71,4 @@ Check the returned detections, confidence, bounding box, image dimensions and re
 - No detection is distinguished from an awake classification.
 - Record measured output rather than claiming accuracy from unit tests.
 
-The three-consecutive-drowsy-event rule is deliberately deferred until actual labels are verified. No permission, safety or performance guarantees are implied.
+The three-consecutive-drowsy-event rule is implemented in Phase 2; actual label mapping must still be verified before a real demo. No permission, safety or performance guarantees are implied.
