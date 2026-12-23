@@ -1,0 +1,339 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const set = (id, value) => { $(id).textContent = value; };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const errorMessage = error => error?.message || String(error);
+const healthState = { fatigue: false, voice: false, geo: false };
+let healthBusy = false;
+
+async function request(url, { timeout = 15000, ...options } = {}) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Request failed (' + response.status + ')');
+  return body;
+}
+const jsonPost = (url, body, timeout) => request(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body), timeout });
+const upload = (url, file, name, timeout) => {
+  const form = new FormData(); form.append('file', file, name);
+  return request(url, { method:'POST', body:form, timeout });
+};
+
+function log(title, description, level = '') {
+  const list = $('events');
+  list.querySelector('.log-empty')?.remove();
+  const row = document.createElement('div'); row.className = 'log-item';
+  const dot = document.createElement('i'); dot.className = 'log-dot ' + level;
+  const copy = document.createElement('div'); copy.className = 'log-copy';
+  const heading = document.createElement('strong'); heading.textContent = title;
+  const details = document.createElement('p'); details.textContent = description;
+  const time = document.createElement('span'); time.className = 'log-time'; time.textContent = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  copy.append(heading, details); row.append(dot, copy, time); list.prepend(row);
+  while (list.children.length > 60) list.lastElementChild.remove();
+}
+$('clearEvents').addEventListener('click', () => {
+  $('events').replaceChildren();
+  const empty = document.createElement('div'); empty.className = 'log-empty'; empty.textContent = 'Activity log cleared.'; $('events').append(empty);
+});
+function serviceBadge(name, online) {
+  healthState[name] = online;
+  const badge = $(name + 'Health'); badge.dataset.state = online ? 'online' : 'offline'; badge.textContent = online ? 'Online' : 'Unavailable';
+}
+async function refreshHealth() {
+  if (healthBusy) return;
+  healthBusy = true; $('refresh').disabled = true;
+  const list = [['fatigue','/api/fatigue/health'], ['voice','/api/voice/health'], ['geo','/health']];
+  await Promise.all(list.map(async ([name, url]) => {
+    try { const result = await request(url,{timeout:5000}); serviceBadge(name, result.status === 'healthy'); }
+    catch { serviceBadge(name, false); }
+  }));
+  const count = Object.values(healthState).filter(Boolean).length;
+  set('onlineCount', count); set('availabilityText', count === 3 ? 'All local services reachable' : (3-count) + ' service(s) unavailable');
+  healthBusy = false; $('refresh').disabled = false;
+}
+$('refresh').addEventListener('click', refreshHealth);
+refreshHealth(); setInterval(refreshHealth, 15000);
+document.querySelectorAll('.sidebar nav a').forEach(a => a.addEventListener('click', () => {
+  document.querySelectorAll('.sidebar nav a').forEach(link => link.classList.toggle('active', link === a));
+}));
+
+// Each camera run owns one server-side temporal session. No client-side fatigue
+// inference, no automatic activation on page load, no saved media.
+let cameraRun = null, cameraClosing = false, lastObservationAt = 0;
+function cameraState(state, note, streak = 0) {
+  const normalized = ['awake','drowsy','unknown','inactive'].includes(state) ? state : 'unknown';
+  const title = {awake:'Awake observed',drowsy:'Drowsy observed',unknown:'Unknown',inactive:'Inactive'}[normalized];
+  for (const id of ['monitorState','summaryState']) {
+    $(id).className = (id === 'summaryState' ? 'metric-value state-value ' : '') + 'state-' + normalized;
+    set(id,title);
+  }
+  set('summaryStateNote', note);
+  set('streakValue', Math.max(0, Math.min(3, streak)) + ' / 3');
+  document.querySelectorAll('.streak i').forEach((bar,i) => bar.classList.toggle('on',i<streak));
+}
+function stopTracks(stream) { stream?.getTracks().forEach(track => track.stop()); }
+function resetCameraUI() {
+  const video = $('camera'); video.pause(); video.srcObject = null; video.hidden = true;
+  const overlay = $('overlay'); overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height); overlay.hidden = true;
+  $('cameraPlaceholder').hidden = false; set('cameraBadge','OFFLINE'); set('frameLabel','No frames');
+  cameraState('inactive','Camera is off'); set('summaryLatency','—'); lastObservationAt = 0;
+}
+async function cleanupCamera(run, message) {
+  if (!run || run.closed) return;
+  run.closed = true; cameraClosing = true; stopTracks(run.stream);
+  if (cameraRun === run) { cameraRun = null; resetCameraUI(); }
+  $('startCamera').disabled = true; $('stopCamera').disabled = true;
+  set('cameraHint',message || 'Stopping camera session…');
+  try { await run.pending; } catch {}
+  if (run.session) {
+    try { await request('/api/fatigue/monitor/sessions/' + run.session, {method:'DELETE',timeout:10000}); }
+    catch { /* Backend session expires if deletion fails. */ }
+  }
+  cameraClosing = false; $('startCamera').disabled = false;
+  set('cameraHint',message || 'Camera stopped. No frames are being submitted.');
+}
+async function startCamera() {
+  if (cameraRun || cameraClosing) return;
+  if (!navigator.mediaDevices?.getUserMedia) return set('cameraHint','Camera access requires the local browser address and permission.');
+  const run = {stream:null,session:null,closed:false,pending:null,sequence:0};
+  cameraRun = run; $('startCamera').disabled = true; $('stopCamera').disabled = false;
+  set('cameraHint','Checking the model and requesting webcam permission…');
+  try {
+    const health = await request('/api/fatigue/health',{timeout:5000});
+    const classes = Object.entries(health.classes || {});
+    const awake = classes.filter(([,name]) => String(name).trim().toLowerCase() === 'awake').map(([id]) => Number(id));
+    const drowsy = classes.filter(([,name]) => String(name).trim().toLowerCase() === 'drowsy').map(([id]) => Number(id));
+    if (!awake.length || !drowsy.length) throw new Error('Expected awake and drowsy classes in model health. Review labels first.');
+    if (run.closed) return;
+    const stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:360}},audio:false});
+    if (run.closed) { stopTracks(stream); return; }
+    run.stream = stream;
+    stream.getVideoTracks().forEach(track => track.addEventListener('ended', () => { if (!run.closed) cleanupCamera(run,'Camera disconnected.'); }));
+    const video = $('camera'); video.srcObject = stream; video.hidden = false; $('cameraPlaceholder').hidden = true;
+    await video.play(); if (run.closed) return;
+    run.pending = jsonPost('/api/fatigue/monitor/sessions',{awake_class_ids:awake,drowsy_class_ids:drowsy,min_confidence:0.6},15000)
+      .then(session => {run.session = session.session_id;});
+    await run.pending; if (run.closed) return;
+    $('overlay').hidden = false; set('cameraBadge','LIVE'); cameraState('unknown','Waiting for model evidence');
+    set('cameraHint','Camera active. Model observations are experimental; use only at rest.');
+    log('Camera started','Local temporal monitoring session opened.');
+    await monitorLoop(run);
+  } catch (error) {
+    if (!run.closed) {
+      log('Camera unavailable',errorMessage(error),'error');
+      await cleanupCamera(run,errorMessage(error));
+    }
+  }
+}
+function jpeg(canvas) { return new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not prepare frame')),'image/jpeg',0.76)); }
+function drawDetections(result, width, height) {
+  const overlay = $('overlay'); overlay.width = width; overlay.height = height;
+  const ctx = overlay.getContext('2d'); ctx.clearRect(0,0,width,height);
+  const scaleX = width/(result.image_shape?.width || width), scaleY = height/(result.image_shape?.height || height);
+  for (const d of result.detections || []) {
+    if (d.confidence < 0.6 || !d.bbox) continue;
+    const {x1,y1,x2,y2} = d.bbox, x=x1*scaleX,y=y1*scaleY,w=(x2-x1)*scaleX,h=(y2-y1)*scaleY;
+    if (![x,y,w,h].every(Number.isFinite)) continue;
+    ctx.strokeStyle = String(d.class_name).toLowerCase() === 'drowsy' ? '#ffc477' : '#5eead4';
+    ctx.lineWidth = 2; ctx.strokeRect(x,y,w,h);
+    const label = String(d.class_name) + ' ' + Math.round(d.confidence*100) + '%';
+    ctx.font='14px sans-serif'; ctx.fillStyle='#071520'; ctx.fillRect(x,Math.max(0,y-20),ctx.measureText(label).width+10,20);
+    ctx.fillStyle=ctx.strokeStyle; ctx.fillText(label,x+5,Math.max(14,y-5));
+  }
+}
+async function monitorLoop(run) {
+  const capture = document.createElement('canvas'), video = $('camera');
+  while (!run.closed) {
+    if (!video.videoWidth || !video.videoHeight) { await wait(200); continue; }
+    capture.width=640; capture.height=Math.max(1,Math.round(video.videoHeight*640/video.videoWidth));
+    capture.getContext('2d').drawImage(video,0,0,capture.width,capture.height);
+    const blob = await jpeg(capture); if (run.closed) break;
+    const seq=++run.sequence, before=performance.now();
+    run.pending=upload('/api/fatigue/monitor/sessions/'+run.session+'/frame?sequence='+seq,blob,'frame.jpg',65000);
+    const result=await run.pending;
+    if (run.closed) break;
+    const stale=!!result.observation_stale;
+    lastObservationAt=stale?0:performance.now()-Math.max(0,Number(result.observation_age_seconds)||0)*1000;
+    cameraState(stale?'unknown':result.state,stale?'Observation is stale':'Experimental model observation',stale?0:(result.consecutive_drowsy||0));
+    set('frameLabel','Frame '+seq); set('summaryLatency',Number.isFinite(result.inference_time_ms)?result.inference_time_ms.toFixed(0):'—');
+    if (!stale) drawDetections(result,capture.width,capture.height);
+    else $('overlay').getContext('2d').clearRect(0,0,$('overlay').width,$('overlay').height);
+    if (result.event && !stale) {
+      log('Fatigue demo event','Three successive drowsy observations detected.','warn');
+      if ($('relay').checked && geoRun?.ready) sendSimulationAlert(result.event.event_id);
+    }
+    await wait(Math.max(800,1250-(performance.now()-before)));
+  }
+}
+$('startCamera').addEventListener('click',startCamera);
+$('stopCamera').addEventListener('click',() => { if(cameraRun){log('Camera stopped','Local camera capture ended.');cleanupCamera(cameraRun);} });
+setInterval(() => {
+  if (cameraRun && lastObservationAt && performance.now()-lastObservationAt>10000) {
+    cameraState('unknown','Observation expired');lastObservationAt=0;
+    $('overlay').getContext('2d').clearRect(0,0,$('overlay').width,$('overlay').height);
+  }
+},500);
+
+// Voice commands use the existing text and WAV endpoints. No actual command
+// execution. AudioWorklet delivers mono PCM; stop the microphone before POST.
+let voiceBusy=false, micRun=null;
+function voiceControls(busy, recording=false) {
+  voiceBusy=busy; $('sendCommand').disabled=busy; $('commandInput').disabled=busy;
+  document.querySelectorAll('[data-command]').forEach(el=>el.disabled=busy);
+  $('recordVoice').disabled=busy&&!recording; set('recordVoice',recording?'■ Cancel':'● Record');
+  $('voiceStage').classList.toggle('recording',recording);
+}
+function renderVoice(result) {
+  set('voiceTranscript',result.text || 'No audible command');
+  set('voiceResponse',result.response || 'No response');
+  set('voiceAccepted',result.accepted?'Recognized':'Not recognized');
+  set('voiceScore',Number.isFinite(result.score)?Math.round(result.score*100)+'%':'—');
+  set('voiceLatency',Number.isFinite(result.processing_ms)?Math.round(result.processing_ms)+' ms':'— ms');
+  set('voiceStatus',result.accepted?'Command recognized':'Command rejected');
+  set('voiceHint','Display only · No vehicle action executed.');
+  log(result.accepted?'Voice command recognized':'Voice command rejected',result.accepted?String(result.intent).replaceAll('_',' '):'No supported intent accepted',result.accepted?'':'warn');
+}
+function voiceError(error) {
+  set('voiceStatus','Command unavailable'); set('voiceHint',errorMessage(error)); log('Voice request failed',errorMessage(error),'error');
+}
+async function submitText(text) {
+  if(voiceBusy||!text.trim())return;
+  voiceControls(true);set('voiceStatus','Analyzing command…');set('voiceHint','Waiting for the local intent classifier.');
+  try { renderVoice(await jsonPost('/api/voice/predict',{text:text.trim()},65000)); }
+  catch(error){voiceError(error);}finally{voiceControls(false);}
+}
+$('commandForm').addEventListener('submit',e=>{e.preventDefault();submitText($('commandInput').value);});
+document.querySelectorAll('[data-command]').forEach(b=>b.addEventListener('click',()=>{
+  $('commandInput').value=b.dataset.command; $('commandInput').focus();
+}));
+function wavBlob(samples, rate) {
+  const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b);
+  const write=(offset,str)=>{for(let i=0;i<str.length;i++)v.setUint8(offset+i,str.charCodeAt(i));};
+  write(0,'RIFF');v.setUint32(4,b.byteLength-8,true);write(8,'WAVE');write(12,'fmt ');v.setUint32(16,16,true);
+  v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+  write(36,'data');v.setUint32(40,samples.length*2,true);
+  for(let i=0;i<samples.length;i++){const s=Math.max(-1,Math.min(1,samples[i]||0));v.setInt16(44+i*2,s<0?s*32768:s*32767,true);}
+  return new Blob([b],{type:'audio/wav'});
+}
+async function releaseMic(run) {
+  clearTimeout(run.timer);stopTracks(run.stream);run.node?.disconnect();run.source?.disconnect();
+  if(run.context&&run.context.state!=='closed')await run.context.close().catch(()=>{});
+}
+async function recordVoice() {
+  if(micRun){const run=micRun;run.cancelled=true;run.finish?.(null);await releaseMic(run);if(micRun===run)micRun=null;voiceControls(false);set('voiceStatus','Recording cancelled');set('voiceHint','No audio was submitted.');return;}
+  if(voiceBusy)return;
+  if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext)return voiceError(new Error('Microphone or Web Audio is unavailable.'));
+  const run={cancelled:false,stream:null,context:null,node:null,source:null};micRun=run;
+  voiceControls(true,true);set('voiceStatus','Requesting microphone…');set('voiceHint','Starting consents to five seconds of local audio processing.');
+  try {
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});
+    if(run.cancelled){stopTracks(stream);return;}
+    run.stream=stream;
+    try{run.context=new AudioContext({sampleRate:16000});}catch{run.context=new AudioContext();}
+    if(run.context.sampleRate<8000||run.context.sampleRate>48000)throw new Error('Unsupported microphone sample rate. Try text commands.');
+    await run.context.audioWorklet.addModule('/pcm-worklet.js');if(run.cancelled)return;
+    await run.context.resume();if(run.cancelled)return;
+    const rate=run.context.sampleRate,target=Math.round(rate*5),samples=new Float32Array(target);let size=0;
+    run.source=run.context.createMediaStreamSource(run.stream);run.node=new AudioWorkletNode(run.context,'pcm-capture',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    set('voiceStatus','Listening for 5 seconds…');set('voiceHint','Speak one supported command.');
+    const recorded=await new Promise((resolve,reject)=>{
+      run.finish=resolve;run.timer=setTimeout(()=>reject(new Error('Microphone capture timed out')),8500);
+      run.node.port.onmessage=e=>{
+        if(run.cancelled)return;
+        const data=e.data,n=Math.min(target-size,data.length);samples.set(data.subarray(0,n),size);size+=n;
+        if(size>=target){run.node.port.onmessage=null;resolve(samples);}
+      };
+      run.source.connect(run.node);run.node.connect(run.context.destination);
+    });
+    await releaseMic(run);if(run.cancelled||!recorded)return;
+    micRun=null;voiceControls(true);set('voiceStatus','Transcribing locally…');set('voiceHint','First audio request may take longer while the model loads.');
+    renderVoice(await upload('/api/voice/audio',wavBlob(recorded,rate),'command.wav',245000));
+  }catch(error){if(!run.cancelled)voiceError(error);}
+  finally{await releaseMic(run);if(micRun===run)micRun=null;if(!run.cancelled)voiceControls(false);}
+}
+$('recordVoice').addEventListener('click',recordVoice);
+
+// Four test sockets with deterministic coordinates. Registration and periodic
+// renewal are explicit; the server controls matching, expiry and deduplication.
+let geoRun=null, receipts=0, sending=false;
+const fixtures=[{name:'A',meters:0,bearing:0},{name:'B',meters:100,bearing:90},{name:'C',meters:450,bearing:315},{name:'D',meters:800,bearing:45}];
+const geoCoords=({meters,bearing})=>{
+  const a=meters/6371000,b=bearing*Math.PI/180;
+  return {latitude:Math.asin(Math.sin(a)*Math.cos(b))*180/Math.PI,
+    longitude:Math.atan2(Math.sin(b)*Math.sin(a),Math.cos(a))*180/Math.PI};
+};
+function ack(socket,event,data){return new Promise((resolve,reject)=>socket.timeout(4500).emit(event,data,(error,result)=>{
+  if(error)reject(error);else if(!result?.ok)reject(new Error(result?.error||'Simulation request rejected'));else resolve(result);
+}));}
+function connectSocket(socket){return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('Simulation connection timed out')),5000);
+  socket.once('connect',()=>{clearTimeout(timer);resolve();});
+  socket.once('connect_error',error=>{clearTimeout(timer);reject(error);});socket.connect();
+});}
+function geoUI(connected, pending=false) {
+  $('radarFrame').classList.toggle('connected',connected);
+  $('startGeo').disabled=connected||pending;$('stopGeo').disabled=!connected&&!pending;
+  $('sendAlert').disabled=!connected||sending;
+  $('relay').disabled=!connected;if(!connected)$('relay').checked=false;
+  set('radarCaption',connected?'4 synthetic sessions · 500 m radius':pending?'Connecting simulation…':'Simulation disconnected');
+  if(!connected)for(const f of fixtures.slice(1)){set('driver'+f.name,'Not connected');document.querySelector('[data-driver="'+f.name+'"]').classList.remove('received');}
+}
+function stopGeo(run=geoRun, message='Simulation disconnected.') {
+  if(!run||run.closed)return;
+  run.closed=true;run.ready=false;clearInterval(run.timer);
+  run.drivers.forEach(d=>d.socket.disconnect());
+  if(geoRun===run){geoRun=null;sending=false;geoUI(false);set('geoHint',message);}
+}
+async function renewGeo(run) {
+  if(run.closed||run.renewing)return;
+  run.renewing=true;
+  try { await Promise.all(run.drivers.map(d=>ack(d.socket,'update_location',geoCoords(d)))); }
+  catch(error){if(!run.closed){log('Simulation stopped',errorMessage(error),'error');stopGeo(run,errorMessage(error));}}
+  finally{run.renewing=false;}
+}
+async function startGeo() {
+  if(geoRun)return;
+  if(typeof io!=='function')return set('geoHint','Socket.IO client unavailable. Refresh the dashboard.');
+  const run={closed:false,ready:false,drivers:[],timer:null,renewing:false};geoRun=run;geoUI(false,true);
+  set('geoHint','Registering synthetic location sessions…');
+  try {
+    for(const f of fixtures){
+      if(run.closed)return;
+      const socket=io({forceNew:true,autoConnect:false,reconnection:false});
+      const d={...f,socket};run.drivers.push(d);
+      socket.on('disconnect',()=>{if(!run.closed){log('Simulation disconnected','A synthetic socket disconnected.','warn');stopGeo(run,'A simulation connection was lost.');}});
+      if(d.name!=='A')socket.on('nearby_alert',event=>{
+        if(run.closed||!event.simulated)return;
+        receipts++;set('receiptCount',receipts);set('driver'+d.name,'Alert received');
+        document.querySelector('[data-driver="'+d.name+'"]').classList.add('received');
+        log('Driver '+d.name+' received event',event.distanceMeters+' m · Synthetic proximity notification','warn');
+      });
+      await connectSocket(socket);if(run.closed)return;
+      await ack(socket,'register',{simulation:true,consent:true});if(run.closed)return;
+      await ack(socket,'update_location',geoCoords(d));
+    }
+    if(run.closed)return;
+    run.ready=true;geoUI(true);set('driverB','In range');set('driverC','In range');set('driverD','Outside radius');
+    set('geoHint','Synthetic sessions connected. Send an optional test event; cooldown 20 seconds.');
+    run.timer=setInterval(()=>renewGeo(run),10000);
+    log('Proximity simulation connected','Four synthetic clients at 0, 100, 450 and 800 metres.');
+  }catch(error){if(!run.closed){log('Simulation unavailable',errorMessage(error),'error');stopGeo(run,errorMessage(error));}}
+}
+async function sendSimulationAlert(eventId=crypto.randomUUID()) {
+  const run=geoRun;if(!run?.ready||sending)return;
+  sending=true;geoUI(true);
+  try {
+    const result=await ack(run.drivers[0].socket,'drowsy_alert',{eventId,type:'fatigue_demo'});
+    if(run.closed)return;
+    set('geoHint','Server matched '+result.matchedSessions+' nearby sessions. Received events appear in the activity log.');
+    log('Synthetic event submitted',result.matchedSessions+' matched sessions. Count is not proof of delivery.','warn');
+  }catch(error){if(!run.closed){set('geoHint',errorMessage(error));log('Simulation event rejected',errorMessage(error),'warn');}}
+  finally{if(geoRun===run){sending=false;geoUI(run.ready);}}
+}
+$('startGeo').addEventListener('click',startGeo);
+$('stopGeo').addEventListener('click',()=>{log('Simulation disconnected','Synthetic sockets closed.');stopGeo();});
+$('sendAlert').addEventListener('click',()=>sendSimulationAlert());
+window.addEventListener('pagehide',()=>{
+  stopTracks(cameraRun?.stream);if(cameraRun)cameraRun.closed=true;
+  if(micRun){micRun.cancelled=true;stopTracks(micRun.stream);}
+  stopGeo();
+});

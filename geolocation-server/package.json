@@ -8,7 +8,9 @@
     "dev": "nodemon server.js",
     "demo": "node demo-server.js",
     "test": "node --test tests/geo-core.test.js",
-    "demo:test": "node demo-test-client.js"
+    "demo:test": "node demo-test-client.js",
+    "dashboard": "node dashboard-server.js",
+    "test:dashboard": "node --test tests/dashboard.test.js"
   },
   "dependencies": {
     "dotenv": "^16.3.1",

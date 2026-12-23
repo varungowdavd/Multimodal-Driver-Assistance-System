@@ -1,0 +1,100 @@
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from threading import Thread
+from pathlib import Path
+import json, subprocess, time, uuid, urllib.request, re, os, tempfile
+from playwright.sync_api import sync_playwright, expect
+
+root=Path(__file__).resolve().parents[1]
+preview_dir=tempfile.mkdtemp(prefix='drivesense-preview-')
+seen=[]
+session=str(uuid.uuid4())
+class Stub(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def send_json(self,obj):
+        raw=json.dumps(obj).encode()
+        self.send_response(200); self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
+    def do_GET(self):
+        if self.server.server_port==8001:
+            self.send_json({'status':'healthy','classes':{'0':'awake','1':'drowsy'}})
+        else:self.send_json({'status':'healthy','intent_model':'ready'})
+    def do_DELETE(self):
+        seen.append(('delete',self.path));self.send_json({'deleted':True})
+    def do_POST(self):
+        data=self.rfile.read(int(self.headers.get('Content-Length','0')))
+        seen.append(('post',self.path,len(data)))
+        if self.path=='/monitor/sessions':
+            assert json.loads(data)['drowsy_class_ids']==[1]
+            self.send_json({'session_id':session})
+        elif '/frame?sequence=' in self.path:
+            assert b'frame.jpg' in data
+            seq=int(self.path.split('=')[-1])
+            self.send_json({'state':'drowsy','observation_stale':False,'observation_age_seconds':0.1,'consecutive_drowsy':min(3,seq),'inference_time_ms':94.3,'detections':[{'class_name':'drowsy','confidence':.88,'bbox':{'x1':130,'y1':60,'x2':340,'y2':260}}],'image_shape':{'width':640,'height':360},'event':{'event_id':str(uuid.uuid4())} if seq==3 else None})
+        else:
+            if self.path=='/audio':assert b'RIFF' in data and b'WAVE' in data and len(data)>100000
+            else:assert json.loads(data)['text']=='Turn on the AC'
+            self.send_json({'text':'Turn on AC','intent':'air_conditioning_on','accepted':True,'score':.8454,'processing_ms':907.78,'response':'Demo: turn air conditioning on.','executed':False})
+servers=[]
+p=None
+try:
+    for port in (8001,8002):
+        s=ThreadingHTTPServer(('127.0.0.1',port),Stub);servers.append(s);Thread(target=s.serve_forever,daemon=True).start()
+    p=subprocess.Popen(['node','dashboard-server.js'],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    for i in range(40):
+        try:
+            urllib.request.urlopen('http://127.0.0.1:5173/health',timeout=1).read();break
+        except Exception:time.sleep(.15)
+    with sync_playwright() as playwright:
+        browser=playwright.chromium.launch(executable_path=os.environ.get('DRIVESENSE_CHROMIUM') or None,headless=True,args=['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
+        page=browser.new_page(viewport={'width':1440,'height':1080},device_scale_factor=1,permissions=['camera','microphone'])
+        errors=[]
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.on('console',lambda e:print('console:',e.text) if e.type=='error' else None)
+        page.goto('http://127.0.0.1:5173/')
+        expect(page.locator("#onlineCount")).to_have_text("3")
+        page.screenshot(path=str(Path(preview_dir)/'desktop.png'),full_page=True)
+        page.get_by_role('button',name='Connect simulation').click()
+        expect(page.locator("#radarCaption")).to_contain_text("4 synthetic",timeout=15000)
+        page.get_by_role('button',name='Send test event').click()
+        expect(page.locator("#receiptCount")).to_have_text("2")
+        assert page.locator('#driverD').inner_text()=='Outside radius'
+        page.get_by_role('button',name='Turn on AC',exact=True).click()
+        assert page.locator('#commandInput').input_value()=='Turn on the AC'
+        page.get_by_role('button',name='Send ↗').click()
+        expect(page.locator("#voiceStatus")).to_have_text("Command recognized",timeout=10000)
+        assert page.locator('#voiceScore').inner_text()=='85%'
+        page.get_by_role('button',name='Disconnect',exact=True).click()
+        expect(page.locator('#radarCaption')).to_have_text('Simulation disconnected')
+        page.get_by_role('button',name='Connect simulation').click()
+        expect(page.locator('#radarCaption')).to_contain_text('4 synthetic',timeout=15000)
+        page.locator('#relay').check()
+        page.get_by_role('button',name='Start camera').click()
+        expect(page.locator("#streakValue")).to_have_text("3 / 3",timeout=25000)
+        assert page.locator('#monitorState').inner_text()=='Drowsy observed'
+        expect(page.locator('#receiptCount')).to_have_text('4',timeout=10000)
+        page.screenshot(path=str(Path(preview_dir)/'active.png'),full_page=True)
+        page.get_by_role('button',name='■ Stop',exact=True).click()
+        expect(page.locator("#startCamera")).to_be_enabled(timeout=15000)
+        assert page.locator('#camera').evaluate('(v)=>v.srcObject===null')
+        page.get_by_role('button',name='● Record',exact=True).click()
+        expect(page.locator("#voiceStatus")).to_have_text("Command recognized",timeout=25000)
+        assert any(x[1]=='/audio' for x in seen)
+        page.get_by_role('button',name='Disconnect',exact=True).click()
+        expect(page.locator("#radarCaption")).to_have_text("Simulation disconnected")
+        assert not errors,errors
+        page.set_viewport_size({'width':390,'height':844})
+        page.reload()
+        expect(page.locator("#onlineCount")).to_have_text("3")
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        page.screenshot(path=str(Path(preview_dir)/'mobile.png'),full_page=True)
+        browser.close()
+        print('PASS: desktop/mobile layout, service health, 4 actual Socket.IO clients, typed commands, fake webcam with temporal result, camera stop and fake microphone WAV proxy.',flush=True)
+        print('Preview screenshots:',preview_dir)
+        print('Browser page errors:',errors)
+        print('Upstream mock requests:',seen)
+finally:
+    if p:
+        p.terminate()
+        try:p.wait(timeout=5)
+        except subprocess.TimeoutExpired:p.kill()
+        print(p.stdout.read())
+    for s in servers:s.shutdown();s.server_close()

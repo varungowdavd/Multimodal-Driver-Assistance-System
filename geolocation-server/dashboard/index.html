@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>DriveSense · Research cockpit</title>
+<link rel="stylesheet" href="/dashboard.css">
+<script defer src="/socket.io/socket.io.js"></script>
+<script defer src="/dashboard.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="Main navigation">
+    <a href="#overview" class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Drive<span class="teal">Sense</span><small>RESEARCH COCKPIT</small></span></a>
+    <nav>
+      <a class="active" href="#overview"><span class="nav-icon">◫</span> Overview</a>
+      <a href="#monitor"><span class="nav-icon">◎</span> Driver monitor</a>
+      <a href="#voice"><span class="nav-icon">∿</span> Voice intelligence</a>
+      <a href="#proximity"><span class="nav-icon">⌖</span> Nearby drivers</a>
+      <a href="#activity"><span class="nav-icon">≡</span> Activity log</a>
+    </nav>
+    <div class="side-bottom"><div class="mode-dot"><span></span> Local research mode</div><p>No vehicle control. No real GPS. For stationary testing only.</p></div>
+  </aside>
+  <main id="overview">
+    <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> Overview</div><div class="top-right"><button id="refresh" class="ghost small" type="button">↻ <span>Refresh services</span></button><div class="local-pill"><span></span> Local session</div></div></header>
+    <section class="intro">
+      <div><div class="eyebrow">MULTIMODAL DRIVER ASSISTANCE</div><h1>Driver intelligence<span>.</span></h1><p>Monitor model observations, understand commands and test nearby-driver notifications.</p></div>
+      <div class="research"><span>◈</span><div><strong>Research prototype</strong><small>Stationary &amp; simulated testing</small></div></div>
+    </section>
+    <section class="metrics" aria-label="Session overview">
+      <article class="metric"><div class="metric-top"><span>Service availability</span><span class="metric-symbol">◉</span></div><div class="metric-value"><span id="onlineCount">—</span><small> / 3</small></div><div class="metric-caption" id="availabilityText">Checking local services</div></article>
+      <article class="metric"><div class="metric-top"><span>Observed driver state</span><span class="metric-symbol">◎</span></div><div class="metric-value state-value" id="summaryState">Inactive</div><div class="metric-caption" id="summaryStateNote">Camera is off</div></article>
+      <article class="metric"><div class="metric-top"><span>Fatigue inference time</span><span class="metric-symbol">ϟ</span></div><div class="metric-value"><span id="summaryLatency">—</span><small> ms</small></div><div class="metric-caption">Most recent model inference</div></article>
+      <article class="metric"><div class="metric-top"><span>Simulated alert receipts</span><span class="metric-symbol">⌁</span></div><div class="metric-value" id="receiptCount">0</div><div class="metric-caption">This browser session</div></article>
+    </section>
+    <div class="workspace-grid">
+      <section class="panel monitor" id="monitor">
+        <div class="panel-head"><div><div class="section-label">VISION INTELLIGENCE</div><h2>Driver monitor</h2></div><span class="status" id="fatigueHealth" data-state="pending">Checking</span></div>
+        <div class="camera-stage" id="cameraStage">
+          <video id="camera" autoplay muted playsinline hidden></video>
+          <canvas id="overlay" hidden></canvas>
+          <div id="cameraPlaceholder" class="camera-placeholder"><div class="focus-mark"><span>◎</span></div><strong>Camera is off</strong><p>Enable your webcam for a stationary model test.</p></div>
+          <div class="stage-top"><span class="camera-label"><i></i> LOCAL CAMERA</span><span id="cameraBadge" class="camera-label">OFFLINE</span></div>
+          <div class="stage-footer"><span>YOLO · CPU inference</span><span id="frameLabel">No frames</span></div>
+        </div>
+        <div class="monitor-state"><div><span>Model observation</span><strong id="monitorState">Inactive</strong></div><div class="streak-wrap"><span>Consecutive drowsy observations</span><div class="streak"><i></i><i></i><i></i><strong id="streakValue">0 / 3</strong></div></div></div>
+        <div class="panel-controls"><button class="primary" id="startCamera" type="button">▶ Start camera</button><button class="ghost" id="stopCamera" type="button" disabled>■ Stop</button></div>
+        <p class="fine" id="cameraHint" role="status">Starting consents to local camera processing. Frames are not saved by this dashboard. Absence of a detection is not proof of alertness.</p>
+      </section>
+      <section class="panel radar-panel" id="proximity">
+        <div class="panel-head"><div><div class="section-label">V2V SIMULATION</div><h2>Nearby drivers</h2></div><span class="status" id="geoHealth" data-state="pending">Checking</span></div>
+        <div class="radar-frame" id="radarFrame" aria-label="Synthetic driver proximity illustration">
+          <div class="radar">
+            <div class="radar-ring outer"></div><div class="radar-ring range"></div><div class="radar-ring inner"></div><div class="radar-axis x"></div><div class="radar-axis y"></div>
+            <div class="radar-sweep"></div>
+            <span class="range-text">500 m</span><span class="north">N</span>
+            <div class="radar-source" title="Simulated source"><span>▲</span></div>
+            <div class="radar-point b" data-driver="B" title="Driver B, 100 m"><i></i><span>B</span></div>
+            <div class="radar-point c" data-driver="C" title="Driver C, 450 m"><i></i><span>C</span></div>
+            <div class="radar-point d" data-driver="D" title="Driver D, 800 m"><i></i><span>D</span></div>
+            <div class="radar-caption" id="radarCaption">Simulation disconnected</div>
+          </div>
+          <div class="radar-key"><span><i class="key-source"></i>Source</span><span><i class="key-near"></i>In range</span><span><i class="key-far"></i>Out of range</span></div>
+        </div>
+        <div class="drivers">
+          <div><span><i class="driver-dot"></i>Driver B</span><strong>100 m</strong><small id="driverB">Not connected</small></div>
+          <div><span><i class="driver-dot"></i>Driver C</span><strong>450 m</strong><small id="driverC">Not connected</small></div>
+          <div><span><i class="driver-dot far"></i>Driver D</span><strong>800 m</strong><small id="driverD">Not connected</small></div>
+        </div>
+        <div class="panel-controls"><button id="startGeo" class="primary" type="button">Connect simulation</button><button id="stopGeo" class="ghost" type="button" disabled>Disconnect</button></div>
+        <div class="simulation-actions"><button id="sendAlert" class="warning-button" type="button" disabled>Send test event</button><label class="switch-label"><input id="relay" type="checkbox" disabled> Relay detected demo events</label></div>
+        <p class="fine" id="geoHint" role="status">Connect four synthetic sessions. No real location is requested.</p>
+      </section>
+      <section class="panel voice-panel" id="voice">
+        <div class="panel-head"><div><div class="section-label">LANGUAGE INTELLIGENCE</div><h2>Voice assistant</h2></div><span class="status" id="voiceHealth" data-state="pending">Checking</span></div>
+        <div class="voice-stage" id="voiceStage"><div class="voice-orb"><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div><strong id="voiceStatus">Ready to listen</strong><p id="voiceHint" role="status">Record a 5-second command, or enter text below.</p></div><button class="primary voice-record" id="recordVoice" type="button">● Record</button></div>
+        <form id="commandForm" class="command-form"><label class="sr-only" for="commandInput">Text command</label><input maxlength="500" id="commandInput" placeholder="Try: Turn on the AC" autocomplete="off" required><button class="primary" id="sendCommand" type="submit">Send ↗</button></form>
+        <div class="suggestions" aria-label="Example commands"><button type="button" data-command="Turn on the AC">Turn on AC</button><button type="button" data-command="Increase the volume">Volume up</button><button type="button" data-command="Pause music">Pause music</button></div>
+        <div class="voice-result" aria-live="polite"><div><span class="section-label">LATEST RESULT</span><strong id="voiceTranscript">No command yet</strong><p id="voiceResponse">Voice actions are simulated only.</p></div><div class="confidence"><span id="voiceAccepted">—</span><strong id="voiceScore">—</strong><small id="voiceLatency">— ms</small></div></div>
+      </section>
+      <section class="panel activity-panel" id="activity">
+        <div class="panel-head"><div><div class="section-label">SESSION TELEMETRY</div><h2>Activity log</h2></div><button id="clearEvents" class="ghost small" type="button">Clear log</button></div>
+        <div class="activity-list" id="events" role="log" aria-live="polite"><div class="log-empty">No events in this session yet.<br>Connect a service or test a command to begin.</div></div>
+      </section>
+    </div>
+    <footer><span>DriveSense · BMSCE AI &amp; Data Science academic prototype</span><span>Local data only · Not validated for road use</span></footer>
+  </main>
+</div>
+</body>
+</html>

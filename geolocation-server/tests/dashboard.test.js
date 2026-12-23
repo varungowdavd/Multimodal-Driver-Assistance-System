@@ -1,0 +1,82 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { io } = require('socket.io-client');
+const { randomUUID } = require('node:crypto');
+const { createDashboardServer, route } = require('../dashboard-server');
+const id = randomUUID();
+
+test('gateway accepts only documented methods and paths',()=>{
+  assert.equal(route('GET','/api/fatigue/health').endpoint,'/health');
+  assert.equal(route('POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=1').limit,9*1024*1024);
+  assert.equal(route('DELETE','/api/fatigue/monitor/sessions/'+id).service,'fatigue');
+  assert.equal(route('POST','/api/voice/audio').service,'voice');
+  for(const [method,url] of [['GET','/api/voice/docs'],['POST','/api/fatigue/health'],['GET','/api/fatigue/health?x=1'],['POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=0'],['POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=1&other=2'],['GET','/api/voice/../fatigue/health?x=1']]){
+    assert.equal(route(method,url),null);
+  }
+});
+function stub(label) {
+  const server=http.createServer((req,res)=>{
+    const pieces=[];req.on('data',c=>pieces.push(c));req.on('end',()=>{
+      res.writeHead(200,{'Content-Type':'application/json'});
+      res.end(JSON.stringify({status:'healthy',service:label,path:req.url,method:req.method,body:Buffer.concat(pieces).toString()}));
+    });
+  });
+  return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server)));
+}
+function close(server){return new Promise(resolve=>server.close(resolve));}
+async function setup(t) {
+  const fatigue=await stub('fatigue'),voice=await stub('voice');
+  const demo=createDashboardServer({fatiguePort:fatigue.address().port,voicePort:voice.address().port});
+  const port=await demo.start(0);
+  t.after(async()=>{await demo.close();await close(fatigue);await close(voice);});
+  return {url:'http://127.0.0.1:'+port,port,demo};
+}
+test('serves cockpit UI, scripts and aggregate health without media permissions on load',async t=>{
+  const {url}=await setup(t);
+  const res=await fetch(url);assert.equal(res.status,200);
+  assert.match(await res.text(),/Driver intelligence/);
+  assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.equal((await fetch(url+'/dashboard.js')).status,200);
+  assert.equal((await fetch(url+'/pcm-worklet.js')).status,200);
+  assert.equal((await fetch(url+'/health').then(r=>r.json())).mode,'simulation');
+  assert.equal((await fetch(url+'/package.json')).status,404);
+});
+test('proxies real routes to the correct fixed local service',async t=>{
+  const {url}=await setup(t);
+  const fatigue=await fetch(url+'/api/fatigue/health').then(r=>r.json());assert.equal(fatigue.service,'fatigue');
+  const voice=await fetch(url+'/api/voice/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"text":"Turn on AC"}'}).then(r=>r.json());
+  assert.equal(voice.service,'voice');assert.equal(voice.path,'/predict');assert.deepEqual(JSON.parse(voice.body),{text:'Turn on AC'});
+  const form=new FormData();form.append('file',new Blob(['frame'],{type:'image/jpeg'}),'frame.jpg');
+  const frame=await fetch(url+'/api/fatigue/monitor/sessions/'+id+'/frame?sequence=7',{method:'POST',body:form}).then(r=>r.json());
+  assert.equal(frame.path,'/monitor/sessions/'+id+'/frame?sequence=7');assert.match(frame.body,/frame.jpg/);
+});
+test('blocks foreign origins, disallowed content types and oversized JSON',async t=>{
+  const {url}=await setup(t);
+  const result=await fetch(url+'/api/voice/predict',{method:'POST',headers:{Origin:'http://example.test','Content-Type':'application/json'},body:'{}'});
+  assert.equal(result.status,403);
+  assert.equal((await fetch(url+'/api/voice/predict',{method:'POST',body:'bad'})).status,415);
+  assert.equal((await fetch(url+'/api/voice/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'x'.repeat(5000)})})).status,413);
+  assert.equal((await fetch(url+'/api/voice/unknown')).status,404);
+});
+test('reports unavailable Python service honestly',async t=>{
+  const unavailable=await stub('unused'),port=unavailable.address().port;await close(unavailable);
+  const demo=createDashboardServer({fatiguePort:port});const p=await demo.start(0);t.after(()=>demo.close());
+  const result=await fetch('http://127.0.0.1:'+p+'/api/fatigue/health');assert.equal(result.status,503);
+});
+test('same local gateway supports four independent proximity clients',async t=>{
+  const {url}=await setup(t);const sockets=[];
+  const send=(s,e,d)=>new Promise((resolve,reject)=>s.timeout(3000).emit(e,d,(err,result)=>err?reject(err):resolve(result)));
+  try{
+    for(const metres of [0,100,450,800]){
+      const s=io(url,{forceNew:true,reconnection:false,autoConnect:false});sockets.push(s);
+      await new Promise((resolve,reject)=>{s.once('connect',resolve);s.once('connect_error',reject);s.connect();});
+      assert.equal((await send(s,'register',{simulation:true,consent:true})).ok,true);
+      assert.equal((await send(s,'update_location',{latitude:metres/6371000*180/Math.PI,longitude:0})).ok,true);
+    }
+    const messages=[0,0,0,0];sockets.forEach((s,i)=>s.on('nearby_alert',()=>messages[i]++));
+    const a=await send(sockets[0],'drowsy_alert',{eventId:randomUUID(),type:'fatigue_demo'});assert.equal(a.matchedSessions,2);
+    await new Promise(resolve=>setTimeout(resolve,400));assert.deepEqual(messages,[0,1,1,0]);
+  }finally{sockets.forEach(s=>s.disconnect());}
+});

@@ -6,11 +6,18 @@ const { DemoRegistry, DemoError } = require('./demo-core');
 
 function createDemoServer({ registry = new DemoRegistry(), allowedOrigins = [
   'http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:3001', 'http://localhost:3001',
-] } = {}) {
+], requestHandler, requestAllowed = () => true } = {}) {
   const server = http.createServer((request, response) => {
+    if (!requestAllowed(request)) {
+      response.writeHead(403, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ error: 'Local request required' }));
+      return;
+    }
     if (request.method === 'GET' && request.url === '/health') {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify(registry.health()));
+    } else if (requestHandler) {
+      requestHandler(request, response);
     } else {
       response.writeHead(404, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ error: 'Not found' }));
@@ -20,7 +27,7 @@ function createDemoServer({ registry = new DemoRegistry(), allowedOrigins = [
   const originAllowed = origin => !origin || allowedOrigins.includes(origin);
   const io = new Server(server, {
     cors: { origin: (origin, callback) => callback(null, originAllowed(origin)) },
-    allowRequest: (request, callback) => callback(null, originAllowed(request.headers.origin)),
+    allowRequest: (request, callback) => callback(null, originAllowed(request.headers.origin) && requestAllowed(request)),
     maxHttpBufferSize: 4096,
   });
 
