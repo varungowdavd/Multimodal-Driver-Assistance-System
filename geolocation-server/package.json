@@ -5,7 +5,10 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "demo": "node demo-server.js",
+    "test": "node --test tests/geo-core.test.js",
+    "demo:test": "node demo-test-client.js"
   },
   "dependencies": {
     "dotenv": "^16.3.1",
