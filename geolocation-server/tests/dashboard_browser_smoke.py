@@ -133,6 +133,14 @@ try:
         expect(page.locator('#analyticsOrientation')).to_contain_text('1 sustained episodes')
         feature_pose[:]=[1,2,3]
         expect(page.locator('#orientationState')).to_have_text('Within reference')
+        # Existing warning remains enabled; opt in only for the additional
+        # same-frame closure agreement experiment.
+        page.locator('#adaptiveWarning').check()
+        expect(page.locator('#evidenceCadence')).to_have_text('Adaptive · 2 s',timeout=15000)
+        expect(page.locator('#warningDeck')).to_have_attribute('data-warning','active')
+        page.locator('#adaptiveWarning').uncheck()
+        expect(page.locator('#evidenceCadence')).to_have_text('Standard · 3 s')
+        page.locator('#evidenceFusion').screenshot(path=str(Path(preview_dir)/'fusion.png'))
         page.locator('#orientationPanel').screenshot(path=str(Path(preview_dir)/'orientation.png'))
         page.screenshot(path=str(Path(preview_dir)/'active.png'),full_page=True)
         page.get_by_role('button',name='■ Stop',exact=True).click()
@@ -143,6 +151,8 @@ try:
         expect(page.locator('#earValue')).to_have_text('—')
         expect(page.locator('#analyticsState')).to_have_text('Completed')
         expect(page.locator('#analyticsSave')).to_be_enabled()
+        page.locator('#analyticsMetric').select_option('fusion')
+        expect(page.locator('#analyticsFusion')).to_contain_text('closure agreement')
         page.locator('#analyticsMetric').select_option('orientation')
         page.locator('#analyticsTable summary').click()
         assert page.locator('#analyticsRows tr').count()>=1
@@ -154,7 +164,7 @@ try:
             with page.expect_download() as artifact:
                 page.locator(control).click()
             assert artifact.value.suggested_filename.endswith(suffix)
-            assert 'orientationEpisodes' in Path(artifact.value.path()).read_text(encoding='utf-8')
+            assert 'adaptiveChimes' in Path(artifact.value.path()).read_text(encoding='utf-8')
         page.locator('#analytics').screenshot(path=str(Path(preview_dir)/'analytics.png'))
         page.locator('#voiceLanguage').select_option('hi')
         page.get_by_role('button',name='● Record',exact=True).click()

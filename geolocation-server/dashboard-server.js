@@ -14,6 +14,7 @@ const STATIC = new Map([
   ['/alert-policy.js', ['alert-policy.js', 'text/javascript; charset=utf-8']],
   ['/vehicle-mesh.js', ['vehicle-mesh.js', 'text/javascript; charset=utf-8']],
   ['/digital-twin.js', ['digital-twin.js', 'text/javascript; charset=utf-8']],
+  ['/evidence-fusion.js', ['evidence-fusion.js', 'text/javascript; charset=utf-8']],
   ['/orientation-monitor.js', ['orientation-monitor.js', 'text/javascript; charset=utf-8']],
   ['/feature-lab.js', ['feature-lab.js', 'text/javascript; charset=utf-8']],
   ['/radar-3d.js', ['radar-3d.js', 'text/javascript; charset=utf-8']],

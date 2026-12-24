@@ -91,7 +91,7 @@ function resetCameraUI() {
   const overlay = $('overlay'); overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height); overlay.hidden = true;
   $('cameraPlaceholder').hidden = false; set('cameraBadge','OFFLINE'); set('frameLabel','No frames');
   cameraState('inactive','Camera is off'); set('summaryLatency','—'); lastObservationAt = 0;
-  alertPolicy.reset();updateWarning();clearLabUI('Monitoring stopped.');showOrientation(null,false);
+  alertPolicy.reset();updateWarning();clearLabUI('Monitoring stopped.');showOrientation(null,false);$('adaptiveWarning').checked=false;showEvidenceFusion(null);
 }
 async function cleanupCamera(run, message) {
   if (!run || run.closed) return;
@@ -137,7 +137,7 @@ async function startCamera() {
     run.analytics=window.DriveSenseAnalyticsPanel.start();
     warningCycles=0;set('warningCount',0);
     log('Camera started','Local temporal monitoring session opened.');
-    run.lab=newLab();showOrientation(run.lab.orientation.snapshot(),$('featureEnabled').checked);run.labPromise=featureLoop(run);
+    run.fusion={sample:null};run.lab=newLab();showEvidenceFusion(fusionView(run,performance.now()));showOrientation(run.lab.orientation.snapshot(),$('featureEnabled').checked);run.labPromise=featureLoop(run);
     await monitorLoop(run);
   } catch (error) {
     if (!run.closed) {
@@ -151,7 +151,32 @@ function jpeg(canvas) { return new Promise((resolve,reject) => canvas.toBlob(blo
 // Both paths reuse exactly the same JPEG whenever a fresh landmark frame is available.
 const F=DriveSenseFeatures;
 const O=DriveSenseOrientation;
-function newLab(){return {orientation:new O.Monitor(),tracker:new F.Tracker(),latest:null,pair:null,history:[],epoch:0,lastUsed:-Infinity,lastSample:null};}
+const M=DriveSenseFusion;
+function newLab(){return {orientation:new O.Monitor(),orientationGeneration:0,tracker:new F.Tracker(),latest:null,pair:null,history:[],epoch:0,lastUsed:-Infinity,lastSample:null};}
+function fusionView(run,now){
+  const lab=run?.lab,orientation=lab?.orientation.snapshot();
+  return M.evaluate(run?.fusion?.sample,now,{
+    active:!!run&&!run.closed&&!!run.fusion,warning:alertPolicy.isActive(now),
+    features:$('featureEnabled').checked&&healthState.features&&!!lab?.latest,
+    epoch:lab?.epoch,version:lab?.tracker.version,orientationGeneration:lab?.orientationGeneration,
+    reference:orientation?.hasReference===true&&['neutral','deviation','sustained'].includes(orientation.state),
+    optIn:$('adaptiveWarning').checked
+  });
+}
+function showEvidenceFusion(view){
+  const v=view||M.evaluate(null,0,{active:false});
+  const change=(id,value)=>{const s=String(value);if($(id).textContent!==s)set(id,s);};
+  $('evidenceFusion').dataset.tone=v.tone;
+  change('evidenceTitle',v.title);change('evidenceMessage',v.message);
+  change('evidenceFrame',v.related?'Same frame · '+(v.pairAge/1000).toFixed(1)+' s old':v.active?'No fresh exact pair':'Waiting for session');
+  change('evidenceYOLO',v.base==='drowsy'?'Drowsy observed':v.base==='awake'?'Awake observed':'Unknown');
+  change('evidenceEAR',v.related?'EAR '+v.ear.toFixed(3):'Unavailable');
+  change('evidenceEARDetail',v.related?v.closure.toFixed(2)+' s sampled closure':'Fresh associated frame required');
+  change('evidencePose',({neutral:'Within reference',deviation:'Deviation candidate',sustained:'Sustained deviation',unknown:'Unknown'})[v.orientation]);
+  change('evidenceCadence',v.adaptive?'Adaptive · 2 s':v.warning?'Standard · 3 s':'Standby');
+  $('adaptiveWarning').disabled=!v.active;
+}
+$('adaptiveWarning').addEventListener('change',()=>{if(cameraRun?.fusion)updateWarning();});
 function showOrientation(view,enabled){
   const labels={idle:'Reference required',calibrating:'Calibrating',neutral:'Within reference',deviation:'Deviation candidate',sustained:'Sustained deviation',unknown:'Unknown'};
   const state=enabled?(view?.state||'idle'):'inactive';
@@ -170,11 +195,11 @@ function showOrientation(view,enabled){
 }
 $('calibrateOrientation').addEventListener('click',()=>{
   const monitor=cameraRun?.lab?.orientation;
-  if(monitor&&$('featureEnabled').checked&&!cameraRun.closed){monitor.begin(performance.now());showOrientation(monitor.snapshot(),true);}
+  if(monitor&&$('featureEnabled').checked&&!cameraRun.closed){cameraRun.lab.orientationGeneration++;monitor.begin(performance.now());showOrientation(monitor.snapshot(),true);}
 });
 $('resetOrientation').addEventListener('click',()=>{
   const monitor=cameraRun?.lab?.orientation;
-  if(monitor&&$('featureEnabled').checked&&!cameraRun.closed){monitor.reset();showOrientation(monitor.snapshot(),true);}
+  if(monitor&&$('featureEnabled').checked&&!cameraRun.closed){cameraRun.lab.orientationGeneration++;monitor.reset();showOrientation(monitor.snapshot(),true);}
 });
 function textMetric(id,value,digits=2){set(id,Number.isFinite(value)?value.toFixed(digits):'—');}
 function showPair(value){
@@ -214,7 +239,7 @@ function clearLabUI(reason){
 function resetLab(run,reason){
   if(!run?.lab)return;
   const lab=run.lab;lab.epoch++;lab.tracker=new F.Tracker();lab.latest=null;lab.pair=null;lab.history=[];lab.lastSample=null;
-  lab.orientation.reset(reason);showOrientation(lab.orientation.snapshot(),$('featureEnabled').checked);
+  lab.orientationGeneration++;lab.orientation.reset(reason);showOrientation(lab.orientation.snapshot(),$('featureEnabled').checked);
   clearLabUI(reason);
 }
 function showFeatures(lab,metrics,time,reason){
@@ -261,6 +286,9 @@ async function featureLoop(run){
     }
     showFeatures(lab,metrics,time,reason);
     const orientation=lab.orientation.observe(time,performance.now(),metrics?.pose??null);
+    if(metrics&&lab.latest?.time===time&&['neutral','deviation'].includes(orientation.sample)&&orientation.view.hasReference){
+      lab.latest.orientation={state:orientation.view.state,generation:lab.orientationGeneration};
+    }
     run.analytics?.orientation(orientation.sample,orientation.event,performance.now());
     if(orientation.event)log('Head-orientation deviation','Sustained reference-pose deviation observed. Experimental orientation evidence only.','warn');
     showOrientation(orientation.view,true);
@@ -315,15 +343,23 @@ async function monitorLoop(run) {
     let result;
     try{result=await run.pending;}catch(error){if(!run.closed)run.analytics?.fail(performance.now());throw error;}
     if (run.closed) break;
-    run.analytics?.observe(result,performance.now());
+    const receivedAt=performance.now();
+    run.analytics?.observe(result,receivedAt);
+    let evidence=null;
     if(run.lab&&$('featureEnabled').checked){
       const lab=run.lab;
-      const evidence=F.compare(pair&&pair.epoch===lab.epoch?pair:null,result,performance.now(),lab.tracker.version);
+      evidence=F.compare(pair&&pair.epoch===lab.epoch?pair:null,result,receivedAt,lab.tracker.version);
       showPair(evidence);lab.pair=evidence.state==='unknown'?null:{time:pair.time,version:pair.version,epoch:pair.epoch};
     }
     const stale=!!result.observation_stale;
     lastObservationAt=stale?0:performance.now()-Math.max(0,Number(result.observation_age_seconds)||0)*1000;
-    alertPolicy.observe(result,performance.now());updateWarning();
+    alertPolicy.observe(result,receivedAt);
+    if(run.fusion){
+      run.fusion.sample=M.capture(result,evidence,pair,receivedAt);
+      const view=fusionView(run,receivedAt);
+      run.analytics?.fusion(view.category,view.orientation==='sustained',receivedAt);
+    }
+    updateWarning();
     cameraState(stale?'unknown':result.state,stale?'Observation is stale':'Experimental model observation',stale?0:(result.consecutive_drowsy||0));
     set('frameLabel','Frame '+seq); set('summaryLatency',Number.isFinite(result.inference_time_ms)?result.inference_time_ms.toFixed(0):'—');
     if (!stale) drawDetections(result,capture.width,capture.height);
@@ -381,14 +417,17 @@ function playChime(){
   source.start(audio.currentTime+.02);
   return true;
 }
-function updateSoundStatus(){
+function updateSoundStatus(repeatMs=3000){
   const state = soundMuted||Number($('soundVolume').value)===0?'Muted — visual warning stays enabled.':
-    canPlay()?(warningActive?'Repeating warning every 3 seconds.':'Sound armed; waiting for sustained drowsiness.'):
+    canPlay()?(warningActive?'Repeating warning every '+(repeatMs/1000)+' seconds.':'Sound armed; waiting for sustained drowsiness.'):
     audio?'Sound not available; use Test sound.':'Sound will arm when monitoring starts.';
   if($('soundStatus').textContent!==state)set('soundStatus',state);
 }
 function updateWarning(){
-  const result=alertPolicy.tick(performance.now(),canPlay());
+  const now=performance.now();
+  const fusion=cameraRun?.fusion?fusionView(cameraRun,now):null;
+  const result=alertPolicy.tick(now,canPlay(),fusion?.repeatMs??3000);
+  if(fusion)showEvidenceFusion(fusion);
   cameraRun?.analytics?.warning(result.active,performance.now());
   if(result.active!==warningActive){
     warningActive=result.active;$('warningDeck').dataset.warning=warningActive?'active':'inactive';
@@ -396,8 +435,8 @@ function updateWarning(){
     if(warningActive)log('Automatic fatigue warning','Three or more fresh drowsy observations. Tone repeats while evidence remains fresh.','warn');
     else{stopSound();log('Automatic warning cleared','Drowsy evidence ended, expired, or monitoring stopped.');}
   }
-  if(result.beep&&playChime()){warningCycles++;cameraRun?.analytics?.cycle(performance.now());set('warningCount',warningCycles);}
-  updateSoundStatus();
+  if(result.beep&&playChime()){warningCycles++;cameraRun?.analytics?.cycle(performance.now(),fusion?.adaptive===true);set('warningCount',warningCycles);}
+  updateSoundStatus(fusion?.repeatMs??3000);
 }
 $('testSound').addEventListener('click',async()=>{
   if(soundMuted||Number($('soundVolume').value)===0){set('soundStatus','Unmute and set a nonzero volume to test sound.');return;}

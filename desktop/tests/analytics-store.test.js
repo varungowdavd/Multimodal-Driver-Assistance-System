@@ -32,3 +32,15 @@ test('desktop store reads Phase 11 history without overwriting the original file
   assert.equal(fs.readFileSync(filename,'utf8'),original);
   store.save(loaded);assert.deepEqual(store.load(),loaded);
 });
+test('Phase 12 desktop history retains orientation on migration and does not write until save',t=>{
+  const dir=fixture(t),store=createAnalyticsStore(dir);
+  const s=new Session(randomUUID(),Date.now(),0);
+  s.observe({state:'drowsy',observation_stale:false,inference_time_ms:45},100);s.orientation('deviation',true,100);
+  const {fusionAvailable,...legacy}=s.finish(200);legacy.version=2;
+  const strip=o=>Object.fromEntries(Object.entries(o).filter(([k])=>!k.startsWith('fusion')&&k!=='adaptiveChimes'));
+  legacy.bins=legacy.bins.map(strip);legacy.totals=strip(legacy.totals);
+  const file=path.join(dir,'analytics-v1.json');const original=JSON.stringify([legacy]);fs.writeFileSync(file,original);
+  const loaded=store.load();assert.equal(loaded[0].fusionAvailable,false);assert.equal(loaded[0].orientationAvailable,true);
+  assert.equal(loaded[0].totals.orientationEpisodes,1);assert.equal(fs.readFileSync(file,'utf8'),original);
+  store.save(loaded);assert.deepEqual(store.load(),loaded);
+});

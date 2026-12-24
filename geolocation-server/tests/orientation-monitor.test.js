@@ -111,7 +111,7 @@ test('legacy Phase 11 sessions migrate with original counts and orientation mark
   const strip=b=>Object.fromEntries(Object.entries(b).filter(([key])=>!key.startsWith('orientation')));
   const old={...v,version:1,bins:v.bins.map(strip),totals:strip(v.totals)};
   delete old.orientationAvailable;
-  const migrated=A.normalize(old);assert.equal(migrated.version,2);assert.equal(migrated.orientationAvailable,false);
+  const migrated=A.normalize(old);assert.equal(migrated.version,A.VERSION);assert.equal(migrated.orientationAvailable,false);
   assert.equal(migrated.totals.awake,1);assert.equal(A.mean(migrated.totals),37);
   const csv=A.summaryCSV(migrated).trim().split('\r\n');
   const head=csv[0].split(',');const row=csv[1].split(',');

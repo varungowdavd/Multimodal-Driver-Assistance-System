@@ -193,3 +193,31 @@
 @media(max-width:1050px){.orientation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.orientation-stat{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}.orientation-stat span:nth-of-type(2){grid-column:2;grid-row:1}.orientation-stat strong:nth-of-type(1){grid-column:1;grid-row:2}.orientation-stat strong:nth-of-type(2){grid-column:2;grid-row:2}.orientation-stat small{grid-column:1/-1}}
 @media(max-width:600px){.orientation-grid{grid-template-columns:1fr}.orientation-panel{padding:12px}.orientation-actions{width:100%}.orientation-actions button{flex:1}.orientation-stat{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){#orientationGauge,#orientationProgress{transition:none}}
+
+/* Fusion decision strip, distinct from the existing fatigue deck */
+.evidence-console{margin:14px 0 17px;border:1px solid #dbe4ef;border-left:4px solid #879ab4;background:#fafcff}
+.evidence-console[data-tone="observation"]{border-left-color:#4b83a2}
+.evidence-console[data-tone="review"]{border-left-color:#ba8a3e}
+.evidence-console[data-tone="warning"]{border-left-color:#cf7544}
+.evidence-header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.evidence-header h2{font-size:18px;color:#243c5e;letter-spacing:-.4px}
+.evidence-frame{font:600 11px "Segoe UI",sans-serif;color:#54718a;background:#e9f1f8;padding:6px 9px;border-radius:6px}
+.evidence-layout{display:grid;grid-template-columns:minmax(240px,1.2fr) minmax(0,2fr);gap:12px;align-items:stretch}
+.evidence-decision{display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:9px;background:#eaf0f7;min-width:0}
+.evidence-decision strong{font-size:15px;color:#344d6d;line-height:1.35}
+.evidence-decision p{font-size:12px;margin-top:5px;color:#546b83}
+.evidence-light{width:10px;height:10px;margin-top:5px;background:#8a9eb7;border-radius:50%;flex:none}
+.evidence-console[data-tone="warning"] .evidence-decision{background:#fff0e5}
+.evidence-console[data-tone="warning"] .evidence-light{background:#ce7542;box-shadow:0 0 0 4px #ecccba}
+.evidence-console[data-tone="review"] .evidence-decision{background:#fff7e7}
+.evidence-console[data-tone="review"] .evidence-light{background:#ba8a3e}
+.evidence-console[data-tone="observation"] .evidence-light{background:#4b83a2}
+.evidence-lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.evidence-lanes>div{background:#fff;border:1px solid #e0e8f0;border-radius:9px;padding:11px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.evidence-lanes span,.evidence-lanes small{font-size:11px;color:#688095;overflow-wrap:anywhere}
+.evidence-lanes strong{display:block;font-size:14px;color:#314f6d;margin:5px 0;overflow-wrap:anywhere}
+.evidence-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+.evidence-controls strong{color:#466481;font-variant-numeric:tabular-nums;font-size:12px;padding:5px 9px;border:1px solid #d4e0ec;border-radius:7px;background:#fff}
+.evidence-foot{margin-top:7px}
+@media(max-width:1050px){.evidence-layout{grid-template-columns:1fr}}
+@media(max-width:520px){.evidence-lanes{grid-template-columns:1fr}.evidence-header{align-items:flex-start;flex-wrap:wrap}}

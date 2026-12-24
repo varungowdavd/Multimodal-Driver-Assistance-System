@@ -14,7 +14,7 @@ function fixture(){
     return elements.get(id);
   }
   const run={closed:false,session:'sample',sequence:0,lab:null};
-  const context={DriveSenseFeatures:features,DriveSenseOrientation:orientation,$:element,set:(id,value)=>element(id).textContent=String(value),
+  const context={DriveSenseFeatures:features,DriveSenseOrientation:orientation,DriveSenseFusion:require("../dashboard/evidence-fusion"),$:element,set:(id,value)=>element(id).textContent=String(value),
     performance:{now:()=>now},devicePixelRatio:1,document:{createElement:()=>element(Symbol())},
     healthState:{features:true},cameraRun:run,request:async(url,opts)=>{
       posted=opts.body;assert.equal(url,'/api/features/observe');
@@ -66,4 +66,26 @@ test('calibration and sustained head-orientation event run through the actual fe
   f.element('featureEnabled').checked=false;f.run.closed=false;f.element('featureEnabled').handlers.change();
   assert.equal(f.element('orientationState').textContent,'Inactive');
   assert.equal(f.run.lab.orientation.snapshot().hasReference,false);
+});
+test('actual paired JPEG integrates sustained pose and eye closure into opt-in cadence; disabling analysis preserves warning',async()=>{
+  const f=fixture(),A=require('../dashboard/session-analytics'),{AlertPolicy}=require('../dashboard/alert-policy'),{randomUUID}=require('node:crypto');
+  f.run.fusion={sample:null};f.run.analytics=new A.Session(randomUUID(),Date.now(),1000);
+  f.context.alertPolicy=new AlertPolicy();
+  f.context.updateWarning=()=>vm.runInContext('showEvidenceFusion(fusionView(cameraRun,performance.now()))',f.context);
+  f.element('adaptiveWarning').checked=true;
+  f.element('calibrateOrientation').handlers.click();
+  async function sample(){f.run.closed=false;await vm.runInContext('featureLoop(cameraRun)',f.context);f.advance(400);}
+  for(let i=0;i<6;i++)await sample();
+  f.setPose([1,42,3]);for(let i=0;i<6;i++)await sample();
+  f.context.upload=async()=>({ok:true,state:'drowsy',observation_stale:false,observation_age_seconds:0,consecutive_drowsy:3,inference_time_ms:30,
+    image_shape:{width:640,height:360},detections:[{class_name:'drowsy',confidence:.92,bbox:{x1:110,y1:60,x2:330,y2:260}}]});
+  f.run.closed=false;await vm.runInContext('monitorLoop(cameraRun)',f.context);
+  assert.equal(f.element('evidenceTitle').textContent,'Corroborated fatigue warning');
+  assert.equal(f.element('evidenceCadence').textContent,'Adaptive · 2 s');assert.equal(f.element('evidencePose').textContent,'Sustained deviation');
+  let t=f.run.analytics.snapshot(10000).totals;assert.equal(t.fusionClosure,1);assert.equal(t.fusionOrientationContext,1);
+  f.run.closed=false;f.element('featureEnabled').checked=false;f.element('featureEnabled').handlers.change();
+  f.context.updateWarning();
+  assert.equal(f.element('evidenceTitle').textContent,'Baseline fatigue warning');assert.equal(f.element('evidenceCadence').textContent,'Standard · 3 s');
+  assert.equal(f.element('evidencePose').textContent,'Unknown');
+  t=f.run.analytics.snapshot(10000).totals;assert.equal(t.fusionClosure,1); // timer/review does not count extra samples
 });

@@ -29,12 +29,16 @@
     const mode=$('analyticsMetric').value;
     const groups=mode==='observations'?[['awake','#27a888'],['drowsy','#ee8747'],['unknown','#92a1b6'],['failed','#c45170']]:
       mode==='warnings'?[['fatigueEvents','#e4ad54'],['warningEpisodes','#e77b4a'],['warningCycles','#b92d5b']]:
-      mode==='orientation'?[['orientationNeutral','#27a888'],['orientationDeviation','#8c73ca'],['orientationUnknown','#92a1b6']]:[];
+      mode==='orientation'?[['orientationNeutral','#27a888'],['orientationDeviation','#8c73ca'],['orientationUnknown','#92a1b6']]:
+      mode==='fusion'?[['fusionUnknown','#a1adbd'],['fusionBaseline','#6087b7'],['fusionMixed','#c3a65b'],['fusionOpen','#53a78e'],['fusionClosure','#d57c47']]:[];
     const legends=mode==='observations'?[['Awake','#27a888'],['Drowsy','#ee8747'],['Unknown','#92a1b6'],['Failed requests','#c45170']]:
       mode==='warnings'?[['Fatigue events','#e4ad54'],['Warning episodes','#e77b4a'],['Chimes scheduled','#b92d5b']]:
-      mode==='orientation'?[['Within reference','#27a888'],['Deviation','#8c73ca'],['Unknown','#92a1b6']]:[['Mean inference (ms)','#4375c4']];
+      mode==='orientation'?[['Within reference','#27a888'],['Deviation','#8c73ca'],['Unknown','#92a1b6']]:
+      mode==='fusion'?[['Unknown','#a1adbd'],['YOLO only','#6087b7'],['Mixed','#c3a65b'],['Open agreement','#53a78e'],['Closure agreement','#d57c47']]:[['Mean inference (ms)','#4375c4']];
     $('analyticsLegend').replaceChildren(...legends.map(([label,color])=>{const item=document.createElement('span'),dot=document.createElement('i');dot.style.background=color;item.append(dot,document.createTextNode(label));return item;}));
     ctx.font='11px "Segoe UI", sans-serif';ctx.fillStyle='#66758b';ctx.textAlign='center';
+    if(s&&mode==='fusion'&&!s.fusionAvailable){ctx.fillText('Fusion not recorded in this older session',w/2,h/2);return;}
+    if(s&&mode==='fusion'&&groups.every(([k])=>s.totals[k]===0)){ctx.fillText('No fused observations recorded',w/2,h/2);return;}
     if(s&&mode==='orientation'&&!s.orientationAvailable){ctx.fillText('Orientation not recorded in this older session',w/2,h/2);return;}
     if(s&&mode==='orientation'&&s.totals.orientationNeutral+s.totals.orientationDeviation+s.totals.orientationUnknown===0){ctx.fillText('No calibrated orientation observations',w/2,h/2);return;}
     if(!s||(mode!=='orientation'&&A.samples(s.totals)+s.totals.failed+s.totals.warningEpisodes===0)){
@@ -81,8 +85,14 @@
     $('analyticsOrientation').textContent=has?s.orientationAvailable?
       t.orientationNeutral+' within reference · '+t.orientationDeviation+' deviation · '+t.orientationUnknown+' unknown · '+t.orientationEpisodes+' sustained episodes':
       'Not recorded in Phase 11 sessions.':'—';
+    $('analyticsFusion').textContent=has?s.fusionAvailable?
+      t.fusionOpen+' open agreement · '+t.fusionClosure+' closure agreement · '+t.fusionMixed+' mixed · '+t.fusionBaseline+' YOLO only · '+t.fusionUnknown+' unknown':
+      'Not recorded in older sessions.':'—';
+    $('analyticsAdaptive').textContent=has&&s.fusionAvailable?t.fusionOrientationContext+' paired sustained pose contexts · '+t.adaptiveChimes+' adaptive chimes scheduled':'—';
     const bin=has&&inspected!==null?s.bins[inspected]:null;
-    $('analyticsInspect').textContent=bin&&$('analyticsMetric').value==='orientation'?
+    $('analyticsInspect').textContent=bin&&$('analyticsMetric').value==='fusion'?
+      (s.fusionAvailable?duration(inspected*s.binMs)+' · '+bin.fusionOpen+' open / '+bin.fusionClosure+' closure / '+bin.fusionMixed+' mixed / '+bin.fusionBaseline+' YOLO only / '+bin.fusionUnknown+' unknown · '+bin.adaptiveChimes+' adaptive chimes':'Fusion not recorded'):
+      bin&&$('analyticsMetric').value==='orientation'?
       (s.orientationAvailable?duration(inspected*s.binMs)+' · '+bin.orientationNeutral+' within reference / '+bin.orientationDeviation+' deviation / '+bin.orientationUnknown+' unknown · '+bin.orientationEpisodes+' sustained episodes':'Orientation not recorded'):
       bin?duration(inspected*s.binMs)+' · '+bin.awake+' awake / '+bin.drowsy+' drowsy / '+bin.unknown+' unknown / '+bin.failed+' failed · '+bin.warningEpisodes+' warning episodes · mean '+fmt(A.mean(bin))+' ms':'Select a bar or point to inspect its interval.';
     $('analyticsBin').textContent=has?'Interval: '+duration(s.binMs)+' · sample counts, not time at risk':'No data';
@@ -95,7 +105,7 @@
     if($('analyticsTable').open){
       tbody.replaceChildren(...(s?.bins||[]).map((b,i)=>{
         const tr=document.createElement('tr');
-        const cells=[duration(i*s.binMs),b.awake,b.drowsy,b.unknown,b.failed,b.fatigueEvents,b.warningEpisodes,b.warningCycles,fmt(A.mean(b)),...['orientationNeutral','orientationDeviation','orientationUnknown','orientationEpisodes'].map(k=>s.orientationAvailable?b[k]:'—')];
+        const cells=[duration(i*s.binMs),b.awake,b.drowsy,b.unknown,b.failed,b.fatigueEvents,b.warningEpisodes,b.warningCycles,fmt(A.mean(b)),...['orientationNeutral','orientationDeviation','orientationUnknown','orientationEpisodes'].map(k=>s.orientationAvailable?b[k]:'—'),...['fusionUnknown','fusionBaseline','fusionMixed','fusionOpen','fusionClosure','fusionOrientationContext','adaptiveChimes'].map(k=>s.fusionAvailable?b[k]:'—')];
         for(const value of cells){const td=document.createElement('td');td.textContent=value;tr.append(td);}return tr;
       }));
     }

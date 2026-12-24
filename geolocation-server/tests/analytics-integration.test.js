@@ -67,7 +67,7 @@ test('panel supports live display, history save/reload, chart inspection and two
   const f=mount();await settled();
   const run=f.win.DriveSenseAnalyticsPanel.start();now=1000;
   run.observe({state:'drowsy',observation_stale:false,inference_time_ms:45},now);
-  run.warning(true,now);run.cycle(now);run.orientation('deviation',true,now);run.orientation('neutral',false,now);f.win.DriveSenseAnalyticsPanel.voice(true);f.interval();
+  run.warning(true,now);run.cycle(now,true);run.fusion('closure',true,now);run.orientation('deviation',true,now);run.orientation('neutral',false,now);f.win.DriveSenseAnalyticsPanel.voice(true);f.interval();
   assert.equal(f.el('analyticsDrowsy').textContent,'100.0%');assert.equal(f.el('analyticsSave').disabled,true);
   now=2000;f.win.DriveSenseAnalyticsPanel.finish(run,'stopped');
   assert.equal(f.el('analyticsState').textContent,'Completed');assert.equal(f.el('analyticsSave').disabled,false);
@@ -76,6 +76,11 @@ test('panel supports live display, history save/reload, chart inspection and two
   f.el('analyticsChart').handlers.click({clientX:200});
   assert.match(f.el('analyticsInspect').textContent,/1 deviation.*1 sustained episodes/);
   assert.match(f.el('analyticsOrientation').textContent,/1 within reference.*1 deviation/);
+  f.el('analyticsMetric').value='fusion';f.el('analyticsMetric').handlers.change();
+  f.el('analyticsChart').handlers.click({clientX:200});
+  assert.match(f.el('analyticsInspect').textContent,/1 closure.*1 adaptive chimes/);
+  assert.match(f.el('analyticsFusion').textContent,/1 closure agreement/);
+  assert.match(f.el('analyticsAdaptive').textContent,/1 paired sustained pose contexts/);
   f.el('analyticsTable').open=true;f.el('analyticsTable').handlers.toggle();assert.equal(f.el('analyticsRows').children.length,1);
   f.el('analyticsSave').handlers.click();await settled();
   assert.equal(history.length,1);assert.equal(f.el('analyticsSave').disabled,true);
@@ -91,4 +96,25 @@ test('panel supports live display, history save/reload, chart inspection and two
   prior.el('analyticsMetric').value='orientation';prior.el('analyticsMetric').handlers.change();
   prior.el('analyticsChart').handlers.click({clientX:200});
   assert.equal(prior.el('analyticsInspect').textContent,'Orientation not recorded');
+  prior.el('analyticsMetric').value='fusion';prior.el('analyticsMetric').handlers.change();
+  prior.el('analyticsChart').handlers.click({clientX:200});
+  assert.equal(prior.el('analyticsInspect').textContent,'Fusion not recorded');
+  assert.match(prior.el('analyticsFusion').textContent,/Not recorded/);
+});
+test('actual warning hook schedules adaptive chimes only as requested, never while muted or cleared',()=>{
+  const {AlertPolicy}=require('../dashboard/alert-policy');
+  const p=new AlertPolicy(),analytics=new A.Session(randomUUID(),Date.now(),0);
+  let now=100,adaptive=true,enabled=true,plays=0;
+  p.observe({state:'drowsy',observation_stale:false,observation_age_seconds:0,consecutive_drowsy:3},now);
+  const context={cameraRun:{analytics,fusion:{}},performance:{now:()=>now},alertPolicy:p,
+    fusionView:()=>({adaptive,repeatMs:adaptive?2000:3000}),showEvidenceFusion(){},
+    canPlay:()=>enabled,playChime:()=>{plays++;return true;},warningActive:false,warningCycles:0,
+    $:()=>({dataset:{}}),set(){},log(){},stopSound(){},updateSoundStatus(){}};
+  vm.createContext(context);vm.runInContext(warning,context);const tick=()=>vm.runInContext('updateWarning()',context);
+  tick();now=2099;tick();now=2100;tick();assert.equal(plays,2);
+  adaptive=false;now=4100;tick();assert.equal(plays,2);now=5100;tick();assert.equal(plays,3);
+  enabled=false;now=8100;tick();assert.equal(plays,3);
+  p.observe({state:'awake',observation_stale:false,observation_age_seconds:0,consecutive_drowsy:0},8200);
+  now=8200;enabled=true;adaptive=true;tick();assert.equal(plays,3);
+  const t=analytics.snapshot(8300).totals;assert.equal(t.warningEpisodes,1);assert.equal(t.warningCycles,3);assert.equal(t.adaptiveChimes,2);
 });

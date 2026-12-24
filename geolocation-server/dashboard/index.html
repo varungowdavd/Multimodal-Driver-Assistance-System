@@ -11,6 +11,7 @@
 <script defer src="/radar-3d.js"></script>
 <script defer src="/feature-lab.js"></script>
 <script defer src="/orientation-monitor.js"></script>
+<script defer src="/evidence-fusion.js"></script>
 <script defer src="/vehicle-mesh.js"></script>
 <script defer src="/digital-twin.js"></script>
 <script defer src="/session-analytics.js"></script>
@@ -36,6 +37,19 @@
       <div class="deck-actions"><button class="primary start-session" id="startCamera" type="button">▶ Start monitoring</button><button class="outline deck-stop" id="stopCamera" type="button" disabled>■ Stop</button></div>
     </section>
     <div class="sound-row"><div class="sound-detail"><span class="sound-icon" aria-hidden="true">◖</span><div><strong>Automatic audible warning</strong><p id="soundStatus" role="status">Sound will arm when monitoring starts.</p></div></div><div class="sound-actions"><label class="volume-label" for="soundVolume"><span>Volume</span><input type="range" min="0" max="100" value="35" id="soundVolume"></label><button id="testSound" class="outline" type="button">Test sound</button><button id="muteSound" class="outline" type="button" aria-pressed="false">Mute</button></div></div>
+    <section class="panel evidence-console" id="evidenceFusion" data-tone="inactive" aria-label="Multimodal evidence and warning cadence">
+      <div class="evidence-header"><div><span class="panel-subtitle">Evidence fusion</span><h2>Intelligent warning context</h2></div><span id="evidenceFrame" class="evidence-frame">Waiting for session</span></div>
+      <div class="evidence-layout">
+        <div class="evidence-decision"><span class="evidence-light" aria-hidden="true"></span><div><strong id="evidenceTitle" role="status">Monitoring inactive</strong><p id="evidenceMessage">Start a stationary monitoring session to compare evidence.</p></div></div>
+        <div class="evidence-lanes">
+          <div><span>YOLO observation</span><strong id="evidenceYOLO">Unknown</strong><small>Original fatigue model</small></div>
+          <div><span>Facial evidence</span><strong id="evidenceEAR">Unavailable</strong><small id="evidenceEARDetail">Fresh associated frame required</small></div>
+          <div><span>Paired pose context</span><strong id="evidencePose">Unknown</strong><small>Calibrated head orientation</small></div>
+        </div>
+      </div>
+      <div class="evidence-controls"><label class="switch-label"><input type="checkbox" id="adaptiveWarning" disabled> Enable adaptive chime cadence for this session</label><strong id="evidenceCadence">Standby</strong></div>
+      <p class="fine evidence-foot">Standard chime: every 3 s after the original fatigue trigger. Opt-in cadence: 2 s only with fresh same-frame closure agreement. Head orientation is context, never an audio trigger. Stationary research only.</p>
+    </section>
     <div class="cockpit-grid">
       <section class="panel monitor" id="monitor">
         <div class="panel-head"><div><span class="panel-subtitle">Computer vision</span><h2>Live driver view</h2></div><span class="status" id="fatigueHealth" data-state="pending">Checking</span></div>
@@ -118,10 +132,10 @@
           <div><span>Mean inference</span><strong id="analyticsLatency">—</strong><small>Milliseconds · server time</small></div>
         </div>
         <div class="analytics-grid">
-          <div class="analytics-graph"><div class="analytics-graph-head"><div><strong>Session trend</strong><small id="analyticsBin">No data</small></div><label class="sr-only" for="analyticsMetric">Chart metric</label><select id="analyticsMetric"><option value="observations">Observations</option><option value="warnings">Warnings</option><option value="latency">Inference latency</option><option value="orientation">Head orientation</option></select></div><canvas id="analyticsChart" aria-label="Session trend. Use the data table below for numerical values."></canvas><div id="analyticsLegend" class="analytics-legend"></div><p class="analytics-inspect" id="analyticsInspect">Select a bar or point to inspect its interval.</p></div>
-          <div class="analytics-details"><div><strong>Model observations</strong><p id="analyticsBreakdown">Start a stationary monitoring session.</p></div><div><strong>Fatigue &amp; audio</strong><p id="analyticsEvents">—</p><small>Chimes scheduled are not proof of audibility.</small></div><div><strong>Other modalities</strong><p id="analyticsOther">—</p><small>Responses and synthetic receipts during the session.</small></div><div><strong>Head orientation</strong><p id="analyticsOrientation">—</p><small>Calibrated measurements, separate from fatigue warnings.</small></div></div>
+          <div class="analytics-graph"><div class="analytics-graph-head"><div><strong>Session trend</strong><small id="analyticsBin">No data</small></div><label class="sr-only" for="analyticsMetric">Chart metric</label><select id="analyticsMetric"><option value="observations">Observations</option><option value="warnings">Warnings</option><option value="latency">Inference latency</option><option value="orientation">Head orientation</option><option value="fusion">Evidence fusion</option></select></div><canvas id="analyticsChart" aria-label="Session trend. Use the data table below for numerical values."></canvas><div id="analyticsLegend" class="analytics-legend"></div><p class="analytics-inspect" id="analyticsInspect">Select a bar or point to inspect its interval.</p></div>
+          <div class="analytics-details"><div><strong>Model observations</strong><p id="analyticsBreakdown">Start a stationary monitoring session.</p></div><div><strong>Fatigue &amp; audio</strong><p id="analyticsEvents">—</p><small>Chimes scheduled are not proof of audibility.</small></div><div><strong>Other modalities</strong><p id="analyticsOther">—</p><small>Responses and synthetic receipts during the session.</small></div><div><strong>Head orientation</strong><p id="analyticsOrientation">—</p><small>Calibrated measurements, separate from fatigue warnings.</small></div><div><strong>Evidence fusion</strong><p id="analyticsFusion">—</p><small id="analyticsAdaptive">—</small></div></div>
         </div>
-        <details id="analyticsTable" class="analytics-table"><summary>View chart data</summary><div class="analytics-table-scroll"><table><thead><tr><th>Elapsed</th><th>Awake</th><th>Drowsy</th><th>Unknown</th><th>Failed</th><th>Events</th><th>Episodes</th><th>Chimes</th><th>Mean ms</th><th>Orientation reference</th><th>Orientation deviation</th><th>Orientation unknown</th><th>Orientation episodes</th></tr></thead><tbody id="analyticsRows"></tbody></table></div></details>
+        <details id="analyticsTable" class="analytics-table"><summary>View chart data</summary><div class="analytics-table-scroll"><table><thead><tr><th>Elapsed</th><th>Awake</th><th>Drowsy</th><th>Unknown</th><th>Failed</th><th>Events</th><th>Episodes</th><th>Chimes</th><th>Mean ms</th><th>Orientation reference</th><th>Orientation deviation</th><th>Orientation unknown</th><th>Orientation episodes</th><th>Fusion unknown</th><th>YOLO only</th><th>Mixed</th><th>Open agreement</th><th>Closure agreement</th><th>Paired sustained pose</th><th>Adaptive chimes</th></tr></thead><tbody id="analyticsRows"></tbody></table></div></details>
         <div class="analytics-footer"><div><p class="fine" id="analyticsNotice" role="status">Loading local history…</p><p class="fine">Only aggregated counts and timings. No media, transcripts or location data. Not a safety score.</p></div><div class="analytics-actions"><button id="analyticsSummary" class="outline" type="button" disabled>Summary CSV ↓</button><button id="analyticsTimeline" class="outline" type="button" disabled>Timeline CSV ↓</button></div></div>
       </section>
       <section class="panel activity-panel" id="activity">
