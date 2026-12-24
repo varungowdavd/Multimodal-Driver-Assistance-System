@@ -24,7 +24,7 @@ function createDemoServer({ registry = new DemoRegistry(), allowedOrigins = [
     }
   });
 
-  const originAllowed = origin => !origin || allowedOrigins.includes(origin);
+  const originAllowed = origin => !origin || (typeof allowedOrigins === 'function' ? allowedOrigins(origin) : allowedOrigins.includes(origin));
   const io = new Server(server, {
     cors: { origin: (origin, callback) => callback(null, originAllowed(origin)) },
     allowRequest: (request, callback) => callback(null, originAllowed(request.headers.origin) && requestAllowed(request)),

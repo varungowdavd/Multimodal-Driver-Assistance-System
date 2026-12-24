@@ -1,5 +1,7 @@
 # Phase 5 — DriveSense research cockpit
 
+For the newer single-window desktop app, continuous audible warnings and 3D radar, see [DESKTOP.md](DESKTOP.md). The instructions below remain the manual browser fallback.
+
 The dashboard connects the existing CPU fatigue and voice APIs, together with
 the synthetic proximity service, in one local browser application. It does not
 introduce another model, external API, framework, Docker, or Redis.

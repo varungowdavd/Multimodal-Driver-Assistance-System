@@ -36,10 +36,13 @@ async function setup(t) {
 test('serves cockpit UI, scripts and aggregate health without media permissions on load',async t=>{
   const {url}=await setup(t);
   const res=await fetch(url);assert.equal(res.status,200);
-  assert.match(await res.text(),/Driver intelligence/);
+  assert.match(await res.text(),/Driver cockpit/);
   assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);
   assert.equal((await fetch(url+'/dashboard.js')).status,200);
   assert.equal((await fetch(url+'/pcm-worklet.js')).status,200);
+  assert.equal((await fetch(url+"/alert-policy.js")).status,200);
+  assert.equal((await fetch(url+"/radar-3d.js")).status,200);
+  const alert=await fetch(url+'/warning.wav');assert.equal(alert.status,200);assert.equal(alert.headers.get('content-type'),'audio/wav');assert.equal(Buffer.from(await alert.arrayBuffer()).subarray(0,4).toString(),'RIFF');
   assert.equal((await fetch(url+'/health').then(r=>r.json())).mode,'simulation');
   assert.equal((await fetch(url+'/package.json')).status,404);
 });

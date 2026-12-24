@@ -9,6 +9,9 @@ const STATIC = new Map([
   ['/dashboard.css', ['dashboard.css', 'text/css; charset=utf-8']],
   ['/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
   ['/pcm-worklet.js', ['pcm-worklet.js', 'text/javascript; charset=utf-8']],
+  ['/alert-policy.js', ['alert-policy.js', 'text/javascript; charset=utf-8']],
+  ['/radar-3d.js', ['radar-3d.js', 'text/javascript; charset=utf-8']],
+  ['/warning.wav', ['warning.wav', 'audio/wav']],
 ]);
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 const session = new RegExp('^/monitor/sessions/' + UUID + '$');
@@ -120,7 +123,10 @@ function createDashboardServer({ fatiguePort = 8001, voicePort = 8002 } = {}) {
     });
   }
   demo = createDemoServer({ requestHandler: handler, requestAllowed: allowed,
-    allowedOrigins: ['http://127.0.0.1:5173','http://localhost:5173'] });
+    allowedOrigins: origin => {
+      const port=demo?.server.address()?.port;
+      return !!port && (origin==='http://127.0.0.1:'+port || origin==='http://localhost:'+port);
+    } });
   // Local browser requests with a matching host/origin are permitted; remote
   // sites and unexpected Host headers are rejected by the request guard.
   return demo;

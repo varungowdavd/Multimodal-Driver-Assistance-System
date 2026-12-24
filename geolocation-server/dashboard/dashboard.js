@@ -18,7 +18,10 @@ const upload = (url, file, name, timeout) => {
   return request(url, { method:'POST', body:form, timeout });
 };
 
+const eventHistory=[];
 function log(title, description, level = '') {
+  eventHistory.unshift({timestamp:new Date().toISOString(),type:level||'info',event:String(title),detail:String(description)});
+  if(eventHistory.length>60)eventHistory.pop();
   const list = $('events');
   list.querySelector('.log-empty')?.remove();
   const row = document.createElement('div'); row.className = 'log-item';
@@ -31,8 +34,19 @@ function log(title, description, level = '') {
   while (list.children.length > 60) list.lastElementChild.remove();
 }
 $('clearEvents').addEventListener('click', () => {
+  eventHistory.length=0;
   $('events').replaceChildren();
   const empty = document.createElement('div'); empty.className = 'log-empty'; empty.textContent = 'Activity log cleared.'; $('events').append(empty);
+});
+function csvCell(value){
+  let v=String(value??'');if(/^\s*[=+@-]|^[\t\r\n]/.test(v))v="'"+v;
+  return '"'+v.replaceAll('"','""')+'"';
+}
+$('downloadLog').addEventListener('click',()=>{
+  const rows=[['timestamp','type','event','detail'],...eventHistory.map(e=>[e.timestamp,e.type,e.event,e.detail])];
+  const blob=new Blob([rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='drivesense-session-events.csv';
+  a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 function serviceBadge(name, online) {
   healthState[name] = online;
@@ -63,7 +77,7 @@ function cameraState(state, note, streak = 0) {
   const normalized = ['awake','drowsy','unknown','inactive'].includes(state) ? state : 'unknown';
   const title = {awake:'Awake observed',drowsy:'Drowsy observed',unknown:'Unknown',inactive:'Inactive'}[normalized];
   for (const id of ['monitorState','summaryState']) {
-    $(id).className = (id === 'summaryState' ? 'metric-value state-value ' : '') + 'state-' + normalized;
+    $(id).className = 'state-' + normalized;
     set(id,title);
   }
   set('summaryStateNote', note);
@@ -76,6 +90,7 @@ function resetCameraUI() {
   const overlay = $('overlay'); overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height); overlay.hidden = true;
   $('cameraPlaceholder').hidden = false; set('cameraBadge','OFFLINE'); set('frameLabel','No frames');
   cameraState('inactive','Camera is off'); set('summaryLatency','—'); lastObservationAt = 0;
+  alertPolicy.reset();updateWarning();
 }
 async function cleanupCamera(run, message) {
   if (!run || run.closed) return;
@@ -95,6 +110,7 @@ async function startCamera() {
   if (cameraRun || cameraClosing) return;
   if (!navigator.mediaDevices?.getUserMedia) return set('cameraHint','Camera access requires the local browser address and permission.');
   const run = {stream:null,session:null,closed:false,pending:null,sequence:0};
+  alertPolicy.reset();armSound();
   cameraRun = run; $('startCamera').disabled = true; $('stopCamera').disabled = false;
   set('cameraHint','Checking the model and requesting webcam permission…');
   try {
@@ -153,6 +169,7 @@ async function monitorLoop(run) {
     if (run.closed) break;
     const stale=!!result.observation_stale;
     lastObservationAt=stale?0:performance.now()-Math.max(0,Number(result.observation_age_seconds)||0)*1000;
+    alertPolicy.observe(result,performance.now());updateWarning();
     cameraState(stale?'unknown':result.state,stale?'Observation is stale':'Experimental model observation',stale?0:(result.consecutive_drowsy||0));
     set('frameLabel','Frame '+seq); set('summaryLatency',Number.isFinite(result.inference_time_ms)?result.inference_time_ms.toFixed(0):'—');
     if (!stale) drawDetections(result,capture.width,capture.height);
@@ -169,9 +186,75 @@ $('stopCamera').addEventListener('click',() => { if(cameraRun){log('Camera stopp
 setInterval(() => {
   if (cameraRun && lastObservationAt && performance.now()-lastObservationAt>10000) {
     cameraState('unknown','Observation expired');lastObservationAt=0;
+    alertPolicy.reset();updateWarning();
     $('overlay').getContext('2d').clearRect(0,0,$('overlay').width,$('overlay').height);
   }
 },500);
+
+// Explicit one-time audio opt-in via Start monitoring or Test sound.
+// Visual state never depends on audio availability. Repeated chirps require
+// fresh model evidence; stale/unknown/awake/stop clears pending sounds.
+const alertPolicy = new DriveSenseAlert.AlertPolicy();
+let audio=null,masterGain=null,warningBuffer=null,loadingWarning=null,soundMuted=false,warningActive=false,warningCycles=0,tones=new Set();
+function canPlay(){return !!audio&&audio.state==='running'&&!!warningBuffer&&!soundMuted&&Number($('soundVolume').value)>0;}
+function updateGain(){if(masterGain)masterGain.gain.setValueAtTime(soundMuted?0:Number($('soundVolume').value)/100,audio.currentTime);}
+async function armSound(){
+  try{
+    if(!audio||audio.state==='closed'){
+      audio=new AudioContext();
+      masterGain=audio.createGain();masterGain.connect(audio.destination);updateGain();
+    }
+    await audio.resume();
+    if(!warningBuffer){
+      if(!loadingWarning)loadingWarning=fetch('/warning.wav').then(r=>{
+        if(!r.ok)throw new Error('Warning audio unavailable');
+        return r.arrayBuffer();
+      }).then(bytes=>audio.decodeAudioData(bytes)).then(buffer=>{warningBuffer=buffer;}).finally(()=>{loadingWarning=null;});
+      await loadingWarning;
+    }
+    updateSoundStatus();return audio.state==='running'&&!!warningBuffer;
+  }catch{set('soundStatus','Sound unavailable. Visual warning remains active.');return false;}
+}
+function stopSound(){
+  for(const osc of tones){try{osc.stop();}catch{}}
+  tones.clear();
+}
+function playChime(){
+  if(!canPlay())return false;
+  stopSound();
+  const source=audio.createBufferSource();source.buffer=warningBuffer;source.connect(masterGain);
+  tones.add(source);source.onended=()=>{tones.delete(source);source.disconnect();};
+  source.start(audio.currentTime+.02);
+  return true;
+}
+function updateSoundStatus(){
+  const state = soundMuted||Number($('soundVolume').value)===0?'Muted — visual warning stays enabled.':
+    canPlay()?(warningActive?'Repeating warning every 3 seconds.':'Sound armed; waiting for sustained drowsiness.'):
+    audio?'Sound not available; use Test sound.':'Sound will arm when monitoring starts.';
+  if($('soundStatus').textContent!==state)set('soundStatus',state);
+}
+function updateWarning(){
+  const result=alertPolicy.tick(performance.now(),canPlay());
+  if(result.active!==warningActive){
+    warningActive=result.active;$('warningDeck').dataset.warning=warningActive?'active':'inactive';
+    set('warningKicker',warningActive?'SUSTAINED DROWSINESS OBSERVED':'DRIVER MONITORING');
+    if(warningActive)log('Automatic fatigue warning','Three or more fresh drowsy observations. Tone repeats while evidence remains fresh.','warn');
+    else{stopSound();log('Automatic warning cleared','Drowsy evidence ended, expired, or monitoring stopped.');}
+  }
+  if(result.beep&&playChime()){warningCycles++;set('warningCount',warningCycles);}
+  updateSoundStatus();
+}
+$('testSound').addEventListener('click',async()=>{
+  if(soundMuted||Number($('soundVolume').value)===0){set('soundStatus','Unmute and set a nonzero volume to test sound.');return;}
+  if(await armSound()&&playChime()){log('Sound test','A local warning chime was requested.');set('soundStatus','Test tone played. Confirm you can hear it.');}
+});
+$('muteSound').addEventListener('click',async()=>{
+  soundMuted=!soundMuted;$('muteSound').setAttribute('aria-pressed',String(soundMuted));set('muteSound',soundMuted?'Unmute':'Mute');
+  if(soundMuted)stopSound();else await armSound();
+  updateGain();updateWarning();
+});
+$('soundVolume').addEventListener('input',()=>{updateGain();if(Number($('soundVolume').value)===0)stopSound();updateWarning();});
+setInterval(updateWarning,200);
 
 // Voice commands use the existing text and WAV endpoints. No actual command
 // execution. AudioWorklet delivers mono PCM; stop the microphone before POST.
@@ -256,6 +339,17 @@ $('recordVoice').addEventListener('click',recordVoice);
 // renewal are explicit; the server controls matching, expiry and deduplication.
 let geoRun=null, receipts=0, sending=false;
 const fixtures=[{name:'A',meters:0,bearing:0},{name:'B',meters:100,bearing:90},{name:'C',meters:450,bearing:315},{name:'D',meters:800,bearing:45}];
+const radar = new DriveSenseRadar($('radarCanvas'));radar.setDrivers(fixtures);
+$('viewRadar').addEventListener('click',()=>{
+  const top=radar.toggleTop();$('viewRadar').setAttribute('aria-pressed',String(top));set('viewRadar',top?'3D view':'Top view');
+  if(top)$('orbitRadar').setAttribute('aria-pressed','false');
+});
+$('orbitRadar').addEventListener('click',()=>{
+  const orbit=radar.toggleOrbit();$('orbitRadar').setAttribute('aria-pressed',String(orbit));
+  if(orbit){$('viewRadar').setAttribute('aria-pressed','false');set('viewRadar','Top view');}
+});
+if(radar.reduce){$('orbitRadar').disabled=true;$('orbitRadar').title='Reduced motion is enabled';}
+
 const geoCoords=({meters,bearing})=>{
   const a=meters/6371000,b=bearing*Math.PI/180;
   return {latitude:Math.asin(Math.sin(a)*Math.cos(b))*180/Math.PI,
@@ -270,12 +364,12 @@ function connectSocket(socket){return new Promise((resolve,reject)=>{
   socket.once('connect_error',error=>{clearTimeout(timer);reject(error);});socket.connect();
 });}
 function geoUI(connected, pending=false) {
-  $('radarFrame').classList.toggle('connected',connected);
+  radar.setConnected(connected);
   $('startGeo').disabled=connected||pending;$('stopGeo').disabled=!connected&&!pending;
   $('sendAlert').disabled=!connected||sending;
   $('relay').disabled=!connected;if(!connected)$('relay').checked=false;
   set('radarCaption',connected?'4 synthetic sessions · 500 m radius':pending?'Connecting simulation…':'Simulation disconnected');
-  if(!connected)for(const f of fixtures.slice(1)){set('driver'+f.name,'Not connected');document.querySelector('[data-driver="'+f.name+'"]').classList.remove('received');}
+  if(!connected)for(const f of fixtures.slice(1))set('driver'+f.name,'Not connected');
 }
 function stopGeo(run=geoRun, message='Simulation disconnected.') {
   if(!run||run.closed)return;
@@ -304,7 +398,7 @@ async function startGeo() {
       if(d.name!=='A')socket.on('nearby_alert',event=>{
         if(run.closed||!event.simulated)return;
         receipts++;set('receiptCount',receipts);set('driver'+d.name,'Alert received');
-        document.querySelector('[data-driver="'+d.name+'"]').classList.add('received');
+        radar.receive(d.name);
         log('Driver '+d.name+' received event',event.distanceMeters+' m · Synthetic proximity notification','warn');
       });
       await connectSocket(socket);if(run.closed)return;
@@ -334,6 +428,7 @@ $('stopGeo').addEventListener('click',()=>{log('Simulation disconnected','Synthe
 $('sendAlert').addEventListener('click',()=>sendSimulationAlert());
 window.addEventListener('pagehide',()=>{
   stopTracks(cameraRun?.stream);if(cameraRun)cameraRun.closed=true;
+  alertPolicy.reset();stopSound();audio?.close().catch(()=>{});
   if(micRun){micRun.cancelled=true;stopTracks(micRun.stream);}
   stopGeo();
 });

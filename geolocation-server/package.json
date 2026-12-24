@@ -10,7 +10,7 @@
     "test": "node --test tests/geo-core.test.js",
     "demo:test": "node demo-test-client.js",
     "dashboard": "node dashboard-server.js",
-    "test:dashboard": "node --test tests/dashboard.test.js"
+    "test:dashboard": "node --test tests/dashboard.test.js tests/alert-policy.test.js"
   },
   "dependencies": {
     "dotenv": "^16.3.1",
