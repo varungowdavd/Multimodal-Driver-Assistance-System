@@ -27,7 +27,7 @@ def create_app(classifier_loader=IntentClassifier.from_file, transcriber_factory
             logger.exception("Intent classifier could not load; train or inspect configuration")
         yield
 
-    app = FastAPI(title="DriveSense Voice Intelligence", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="DriveSense Voice Intelligence", version="0.3.1", lifespan=lifespan)
 
     def require_classifier():
         if app.state.classifier is None:

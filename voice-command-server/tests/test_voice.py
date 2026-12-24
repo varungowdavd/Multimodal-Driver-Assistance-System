@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import create_app
-from intent import IntentClassifier, LABELS, DIMENSIONS, EMBEDDING_MODEL, train_weights
+from intent import IntentClassifier, LABELS, DIMENSIONS, EMBEDDING_MODEL, train_weights, RESPONSES
 from speech import decode_wav
 from train_classifier import load_examples, normalized
 
@@ -121,13 +121,47 @@ class VoiceAPITests(unittest.TestCase):
         r = self.client.get("/health")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["speech_model"], "loads_on_first_audio")
-        self.assertEqual(len(self.client.get("/commands").json()["commands"]), 6)
+        self.assertEqual(len(self.client.get("/commands").json()["commands"]), 14)
+        self.assertEqual(set(r["intent"] for r in self.client.get("/commands").json()["commands"]), set(RESPONSES))
 
     def test_text_api(self):
         r = self.client.post("/predict", json={"text":"turn the volume up"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["intent"], "volume_up")
         self.assertFalse(r.json()["executed"])
+
+    def test_explicit_vehicle_commands_use_existing_artifact(self):
+        for text, expected in [
+            ("light on", "lights_on"), ("Turn on the headlights.", "lights_on"),
+            ("Switch the lights off", "lights_off"), ("left door close", "left_door_close"),
+            ("Please open the left door", "left_door_open"),
+            ("right door open", "right_door_open"), ("close right door", "right_door_close"),
+            ("open both doors", "all_doors_open"), ("close all doors", "all_doors_close"),
+        ]:
+            r = self.client.post("/predict", json={"text": text})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["intent"], expected, text)
+            self.assertTrue(r.json()["accepted"])
+            self.assertFalse(r.json()["executed"])
+            self.assertIsNone(r.json()["score"])
+            self.assertEqual(r.json()["recognition_method"], "exact_command")
+
+    def test_ambiguous_vehicle_commands_do_not_fall_through(self):
+        for text in ["light on left door close", "open door", "do not close left door",
+                     "left door close and right door open", "lights on or off", "is the left door open",
+                     "left door close then play music", "turn the lights on? no"]:
+            r = self.client.post("/predict", json={"text": text}).json()
+            self.assertFalse(r["accepted"], text)
+            self.assertEqual(r["intent"], "unknown")
+
+    def test_transcribed_vehicle_command_uses_same_grammar(self):
+        self.speech.transcribe = lambda samples: {
+            "text": "Left door close.", "detected_language": "en",
+            "language_probability": .98, "transcript_language": "en"
+        }
+        r = self.upload(wave_bytes()).json()
+        self.assertEqual(r["intent"], "left_door_close")
+        self.assertFalse(r["executed"])
 
     def test_request_validation(self):
         self.assertEqual(self.client.post("/predict", json={"text":""}).status_code, 422)

@@ -51,7 +51,8 @@ flowchart LR
 5. **Integrated client:** implemented a local Electron desktop cockpit and browser fallback. See [Desktop setup and continuous monitoring](DESKTOP.md), or [Phase 5 instructions](PHASE5.md) for the manual three-terminal setup. No mobile native client is included.
 6. **Facial feature research:** standalone EAR, MAR, time-based candidate events and approximate face orientation. See [Phase 6A instructions](PHASE6.md). Phase 7A adds a synchronized, experimental YOLO/landmark agreement baseline; see [Phase 7A instructions](PHASE7.md). No calibrated fatigue safety classifier is implemented.
 7. **Desktop feature integration:** [Phase 8](PHASE8.md) adds facial features and paired evidence without changing the baseline warning policy. Automated integration checks passed with mocked inference; Windows visual and real-model validation remain pending.
-8. **Vehicle digital twin:** [Phase 9](PHASE9.md) introduces an interactive, procedurally rendered 3D vehicle with simulated AC, silent media, independent media volume, manual doors and headlights, and existing voice-intent integration. No real vehicle actuation.\n9. **Validation:** cross-module tests, data/model provenance, measured latency and confusion matrices on a properly documented dataset. Review privacy and security before any hosted deployment.
+8. **Vehicle digital twin:** [Phase 9](PHASE9.md) introduces an interactive, procedurally rendered 3D vehicle with simulated AC, silent media, independent media volume, voice-controlled doors and headlights, and existing voice-intent integration. No real vehicle actuation.
+9. **Validation:** cross-module tests, data/model provenance, measured latency and confusion matrices on a properly documented dataset. Review privacy and security before any hosted deployment.
 
 ## Development constraints
 

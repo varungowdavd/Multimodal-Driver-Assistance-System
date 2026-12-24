@@ -19,7 +19,43 @@ RESPONSES = {
     "air_conditioning_on": "Demo: turn air conditioning on.",
     "air_conditioning_off": "Demo: turn air conditioning off.",
 }
+# Preserve compatibility with the existing trained artifact. Explicit vehicle
+# controls use a strict grammar, not the small speech-embedding classifier.
 LABELS = set(RESPONSES) | {UNKNOWN}
+VEHICLE_RESPONSES = {
+    "lights_on": "Demo: turn headlights on.",
+    "lights_off": "Demo: turn headlights off.",
+    "left_door_open": "Demo: open left door.",
+    "left_door_close": "Demo: close left door.",
+    "right_door_open": "Demo: open right door.",
+    "right_door_close": "Demo: close right door.",
+    "all_doors_open": "Demo: open both doors.",
+    "all_doors_close": "Demo: close both doors.",
+}
+RESPONSES.update(VEHICLE_RESPONSES)
+VEHICLE_WORDS = re.compile(r"\b(?:lights?|headlights?|headlamps?|doors?)\b", re.I)
+
+
+def vehicle_intent(text):
+    # Strip only harmless boundary punctuation and polite prefixes/suffixes.
+    # Match the full instruction: never infer a side, direction or extra action.
+    phrase = " ".join(text.casefold().strip(" .!?").split())
+    phrase = re.sub(r"^(?:(?:please|can you|could you|would you) )+", "", phrase)
+    phrase = re.sub(r" please$", "", phrase)
+    lights = r"(?:the )?(?:car )?(?:lights?|head\s?lights?|headlamps?)"
+    for status in ("on", "off"):
+        if re.fullmatch(
+            rf"(?:(?:turn|switch) {status} {lights}|(?:turn|switch) {lights} {status}|{lights} {status}|{status} {lights})",
+            phrase,
+        ):
+            return f"lights_{status}"
+    for side, target in (("left", r"(?:the )?left(?: hand| side| front)? door"),
+                         ("right", r"(?:the )?right(?: hand| side| front)? door"),
+                         ("all", r"(?:both|all) (?:the )?doors")):
+        for action in ("open", "close"):
+            if re.fullmatch(rf"(?:{action} {target}|{target} {action})", phrase):
+                return f"{side}_door_{action}" if side != "all" else f"all_doors_{action}"
+    return None
 MIN_CONFIDENCE = 0.45
 MIN_MARGIN = 0.12
 GUARD = re.compile(r"\b(?:not|never|don't|dont|do not|and|then|also|without|unless|instead)\b", re.I)
@@ -99,6 +135,15 @@ class IntentClassifier:
             return rejected(text, "empty_or_overlong_text")
         if GUARD.search(text.replace("’", "'")):
             return rejected(text, "ambiguous_or_negated_command")
+        vehicle = vehicle_intent(text)
+        if vehicle:
+            return {
+                "text": text, "intent": vehicle, "accepted": True,
+                "score": None, "margin": None, "recognition_method": "exact_command",
+                "response": VEHICLE_RESPONSES[vehicle], "executed": False,
+            }
+        if VEHICLE_WORDS.search(text) or re.search(r"\bhead\s+lights?\b", text, re.I):
+            return rejected(text, "unsupported_vehicle_command")
         scores = self.probabilities([text])[0]
         order = np.argsort(scores)[::-1]
         first, second = order[:2]

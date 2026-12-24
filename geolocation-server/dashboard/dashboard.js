@@ -387,7 +387,7 @@ function renderVoice(result) {
   set('voiceTranscript',result.text || 'No audible command');
   set('voiceResponse',result.response || 'No response');
   set('voiceAccepted',result.accepted?'Recognized':'Not recognized');
-  set('voiceScore',Number.isFinite(result.score)?Math.round(result.score*100)+'%':'—');
+  set('voiceScore',result.recognition_method==='exact_command'?'Exact':Number.isFinite(result.score)?Math.round(result.score*100)+'%':'—');
   set('voiceLatency',Number.isFinite(result.processing_ms)?Math.round(result.processing_ms)+' ms':'— ms');
   set('voiceStatus',result.accepted?'Command recognized':'Command rejected');
   const simulation=digitalTwin?.applyVoice(result);

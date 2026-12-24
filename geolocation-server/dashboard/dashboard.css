@@ -71,3 +71,23 @@
 .twin-command-list button{font-size:12px;padding:7px 10px}
 @media(max-width:850px){.twin-layout{grid-template-columns:1fr}.twin-scene{min-height:340px}.twin-console{min-width:0}.twin-last{margin-top:12px}}
 @media(max-width:480px){.twin-scene{min-height:300px}.twin-top,.twin-bottom{left:9px;right:9px}.twin-bottom>span{display:none}.twin-bottom{justify-content:flex-end}.twin-scene button{padding:7px 8px}.twin-top strong{font-size:15px}.twin-mode{padding:6px;font-size:10px}}
+
+/* Refined vehicle studio: generous canvas, glass-dark framing, quieter controls */
+.twin-scene{min-height:440px;background:radial-gradient(ellipse at 47% 37%,#344c5d 0%,#1b2d3c 48%,#101b26 93%);box-shadow:inset 0 0 0 1px #53697a55}
+.twin-layout{grid-template-columns:minmax(0,2.15fr) minmax(250px,.82fr)}
+.twin-top{top:20px;left:20px;right:20px}.twin-top strong{font-size:21px;letter-spacing:-.65px}.twin-top small{color:#b1c9d7}
+.twin-bottom{left:20px;right:20px;bottom:17px}
+.twin-console{background:#f8fafb;border-color:#dce5eb;padding:18px}
+.twin-console-heading h3{font-size:16px;color:#1b3547}
+.twin-metric{min-height:61px;border-color:#e0e8ec}
+.twin-metric small{color:#71818d}
+.twin-metric strong{color:#1c3547}
+.twin-metric button{color:#25536d;border-color:#c7d8e2}
+.twin-metric button[aria-pressed=true]{background:#285c77;border-color:#285c77}
+.twin-last{background:#e6f0f5;color:#315b73;margin-top:12px}
+.twin-command-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));width:100%;gap:7px}
+.twin-command-list button{background:#f5f8fa;border:1px solid #d9e4eb;color:#365973;white-space:normal;text-align:left;min-height:36px}
+.twin-command-list button:hover:not(:disabled){background:#e7f0f7;border-color:#83b0c9}
+@media(max-width:1050px){.twin-layout{grid-template-columns:minmax(0,1.6fr) minmax(236px,.85fr)}}
+@media(max-width:850px){.twin-layout{grid-template-columns:1fr}.twin-scene{min-height:400px}}
+@media(max-width:480px){.twin-scene{min-height:320px}.twin-top,.twin-bottom{left:10px;right:10px}.twin-top strong{font-size:16px}.twin-command-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
