@@ -68,13 +68,13 @@
       if(message)el('twinLastAction').textContent=message;
       dirty=true;schedule();
     }
-    function schedule(){if(ctx&&visible&&!raf)raf=win.requestAnimationFrame(tick);}
+    function schedule(){if(ctx&&visible&&!doc.hidden&&!raf)raf=win.requestAnimationFrame(tick);}
     function tick(now){
       raf=0;
-      if(!visible)return;
+      if(!visible||doc.hidden)return;
       const motion=!media.matches,active=motion&&(orbit||state.ac&&cabin||state.playing&&cabin||['left','right'].some(k=>Math.abs(angles[k]-(state[k]?1.13:0))>.001));
       if(now-last<(studio?32:85)&&active){schedule();return;}
-      const dt=Math.min(.1,(now-last)/1000);last=now;
+      const dt=last?Math.min(.1,(now-last)/1000):.016;last=now;
       if(orbit&&motion)yaw+=dt*.32;
       for(const k of ['left','right']){const target=state[k]?1.13:0;const prior=angles[k];angles[k]=!motion||Math.abs(prior-target)<.015?target:prior+(target-prior)*Math.min(1,dt*8);if(angles[k]!==prior)dirty=true;}
       if(active||dirty){
@@ -116,7 +116,9 @@
     canvas.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);orbit=false;pressed('twinOrbit',false);});
     canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.008;pitch=clamp(pitch+(e.clientY-drag[1])*.005,.12,1.1);drag=[e.clientX,e.clientY];redraw();});
     for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drag=null;});
-    if(win.IntersectionObserver)new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)redraw();else if(raf){win.cancelAnimationFrame(raf);raf=0;}},{threshold:0}).observe(canvas);
+    function visibilityChanged(){last=0;if(visible&&!doc.hidden)redraw();else if(raf){win.cancelAnimationFrame(raf);raf=0;}}
+    if(win.IntersectionObserver)new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;visibilityChanged();},{threshold:0}).observe(canvas);
+    doc.addEventListener?.('visibilitychange',visibilityChanged);
     if(win.ResizeObserver)new win.ResizeObserver(redraw).observe(canvas);else win.addEventListener('resize',redraw);
     function motionChange(){if(media.matches){orbit=false;pressed('twinOrbit',false);}el('twinOrbit').disabled=media.matches;redraw();}
     media.addEventListener?.('change',motionChange);motionChange();update('Ready · simulated vehicle');

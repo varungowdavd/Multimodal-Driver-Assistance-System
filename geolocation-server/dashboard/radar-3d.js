@@ -9,32 +9,56 @@
       this.canvas=canvas;this.ctx=canvas.getContext('2d');
       this.drivers=[];this.received=new Set();this.connected=false;
       this.top=false;this.orbit=false;this.yaw=-.46;this.tilt=.54;this.last=0;
-      this.reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(canvas);
-      this.resize();
+      this.media=matchMedia('(prefers-reduced-motion: reduce)');
+      this.reduce=this.media.matches;this.inView=true;this.frame=null;this.dirty=true;
+      this.sizeDirty=true;
       this.animate=now=>{
-        if(now-this.last>=32){
-          const dt=Math.min(100,now-this.last||16);this.last=now;
-          const target=this.top?1:.54;
-          if(this.reduce)this.tilt=target;else this.tilt+=(target-this.tilt)*.12;
-          if(this.orbit&&!this.reduce&&!this.top)this.yaw+=dt*.00035;
-          if(this.connected||this.orbit||Math.abs(this.tilt-target)>.002)this.draw(now);
-        }
-        requestAnimationFrame(this.animate);
+        this.frame=null;
+        if(!this.visible())return;
+        const target=this.top?1:.54;
+        const animated=this.motionNeeded();
+        if(animated&&this.last!==0&&now-this.last<32){this.schedule();return;}
+        const dt=this.last?Math.min(100,now-this.last):16;this.last=now;
+        if(this.reduce||Math.abs(this.tilt-target)<.002)this.tilt=target;
+        else this.tilt+=(target-this.tilt)*.12;
+        if(this.orbit&&!this.reduce&&!this.top)this.yaw+=dt*.00035;
+        if(this.sizeDirty)this.resize();
+        if(animated||this.dirty)this.draw(now);
+        this.dirty=false;
+        if(this.motionNeeded())this.schedule();
       };
-      requestAnimationFrame(this.animate);
+      this.observer=new ResizeObserver(()=>{this.sizeDirty=true;this.invalidate();});this.observer.observe(canvas);
+      if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{
+        this.inView=entries[0].isIntersecting;this.visibilityChanged();
+      }).observe(canvas);
+      document.addEventListener('visibilitychange',()=>this.visibilityChanged());
+      this.media.addEventListener?.('change',()=>{this.reduce=this.media.matches;if(this.reduce)this.orbit=false;this.invalidate();});
+      this.schedule();
+    }
+    visible(){return this.inView&&!document.hidden;}
+    motionNeeded(){return !this.reduce&&(this.connected||this.orbit||Math.abs(this.tilt-(this.top?1:.54))>.002);}
+    schedule(){if(this.visible()&&this.frame===null)this.frame=requestAnimationFrame(this.animate);}
+    invalidate(){this.dirty=true;this.schedule();}
+    visibilityChanged(){
+      this.last=0;
+      if(!this.visible()){
+        if(this.frame!==null)cancelAnimationFrame(this.frame);
+        this.frame=null;return;
+      }
+      this.sizeDirty=true;this.invalidate();
     }
     resize(){
       const rect=this.canvas.getBoundingClientRect(),ratio=Math.min(2,devicePixelRatio||1);
       this.w=Math.max(1,rect.width);this.h=Math.max(1,rect.height);
-      this.canvas.width=Math.round(this.w*ratio);this.canvas.height=Math.round(this.h*ratio);
-      this.ctx.setTransform(ratio,0,0,ratio,0,0);this.draw(performance.now());
+      const W=Math.round(this.w*ratio),H=Math.round(this.h*ratio);
+      if(this.canvas.width!==W||this.canvas.height!==H){this.canvas.width=W;this.canvas.height=H;}
+      this.ctx.setTransform(ratio,0,0,ratio,0,0);this.sizeDirty=false;
     }
-    setDrivers(drivers){this.drivers=drivers.map(d=>({...d}));this.draw(performance.now());}
-    setConnected(value){this.connected=value;if(!value)this.received.clear();this.draw(performance.now());}
-    receive(name){this.received.add(name);this.draw(performance.now());}
-    toggleTop(){this.top=!this.top;if(this.top){this.orbit=false;this.yaw=0;}else this.yaw=-.46;this.draw(performance.now());return this.top;}
-    toggleOrbit(){if(this.reduce)return false;this.orbit=!this.orbit;if(this.orbit)this.top=false;this.draw(performance.now());return this.orbit;}
+    setDrivers(drivers){this.drivers=drivers.map(d=>({...d}));this.invalidate();}
+    setConnected(value){this.connected=value;if(!value)this.received.clear();this.invalidate();}
+    receive(name){this.received.add(name);this.invalidate();}
+    toggleTop(){this.top=!this.top;if(this.top){this.orbit=false;this.yaw=0;}else this.yaw=-.46;this.invalidate();return this.top;}
+    toggleOrbit(){if(this.reduce)return false;this.orbit=!this.orbit;if(this.orbit)this.top=false;this.invalidate();return this.orbit;}
     project(x,y,z=0){
       const angle=this.yaw,c=Math.cos(angle),s=Math.sin(angle);
       const u=x*c-y*s,v=x*s+y*c;

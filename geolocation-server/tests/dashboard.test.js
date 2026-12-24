@@ -99,3 +99,39 @@ test('gateway preserves multilingual JSON and multipart language fields and comm
   assert.equal(recorded.path,'/audio');assert.match(recorded.body,/name="language"[\s\S]*hi/);
   assert.equal((await fetch(url+'/api/voice/commands').then(r=>r.json())).path,'/commands');
 });
+
+test('one gateway supports a full fixture session, text command and synthetic relay with cleanup',async t=>{
+  const {url}=await setup(t);
+  const json=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  for(const service of ['fatigue','voice','features']){
+    const response=await fetch(url+'/api/'+service+'/health');
+    assert.equal(response.status,200);assert.equal((await response.json()).status,'healthy');
+  }
+  const session=randomUUID(),sessionURL=url+'/api/fatigue/monitor/sessions/'+session;
+  const create=await fetch(url+'/api/fatigue/monitor/sessions',json('POST',{consent:true}));
+  assert.equal(create.status,200);assert.equal((await create.json()).path,'/monitor/sessions');
+  const form=new FormData();form.append('file',new Blob(['fixture'],{type:'image/jpeg'}),'fixture.jpg');
+  const frame=await fetch(sessionURL+'/frame?sequence=1',{method:'POST',body:form});
+  assert.equal(frame.status,200);assert.equal((await frame.json()).path,'/monitor/sessions/'+session+'/frame?sequence=1');
+  const features=await fetch(url+'/api/features/observe',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:'fixture'});
+  assert.equal(features.status,200);assert.equal((await features.json()).service,'features');
+  const voice=await fetch(url+'/api/voice/predict',json('POST',{text:'Turn on AC',language:'en'}));
+  assert.equal(voice.status,200);assert.equal((await voice.json()).service,'voice');
+  const sockets=[];
+  const send=(s,e,d)=>new Promise((resolve,reject)=>s.timeout(3000).emit(e,d,(err,result)=>err?reject(err):resolve(result)));
+  try{
+    for(const metres of [0,100,800]){
+      const s=io(url,{forceNew:true,reconnection:false,autoConnect:false});sockets.push(s);
+      await new Promise((resolve,reject)=>{s.once('connect',resolve);s.once('connect_error',reject);s.connect();});
+      assert.equal((await send(s,'register',{simulation:true,consent:true})).ok,true);
+      assert.equal((await send(s,'update_location',{latitude:metres/6371000*180/Math.PI,longitude:0})).ok,true);
+    }
+    const receipts=[0,0,0];
+    sockets.forEach((s,i)=>s.on('nearby_alert',()=>receipts[i]++));
+    const alert=await send(sockets[0],'drowsy_alert',{eventId:randomUUID(),type:'fatigue_demo'});
+    assert.equal(alert.matchedSessions,1);
+    await new Promise(resolve=>setTimeout(resolve,250));assert.deepEqual(receipts,[0,1,0]);
+    const stop=await fetch(sessionURL,{method:'DELETE'});assert.equal(stop.status,200);
+    assert.equal((await stop.json()).method,'DELETE');
+  }finally{sockets.forEach(s=>s.disconnect());}
+});

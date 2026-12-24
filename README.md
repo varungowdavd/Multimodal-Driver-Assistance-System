@@ -56,7 +56,8 @@ flowchart LR
 10. **Driver safety analytics:** [Phase 11](PHASE11.md) adds live aggregate session measurements, three interactive charts, opt-in local session history, and summary/timeline CSV export. Counts describe experimental observations, not actual safety or fatigue duration.
 11. **Driver distraction research:** [Phase 12](PHASE12.md) adds consented reference-pose calibration, continuous orientation-deviation evidence, duration tracking, visual research cues, and aggregate analytics/CSV fields. Head orientation is not gaze, distraction diagnosis, or road attention.
 12. **Multimodal evidence fusion and adaptive warning:** [Phase 13](PHASE13.md) combines fresh, associated same-frame YOLO/eye-closure evidence with calibrated head-orientation context and adds an optional bounded chime cadence for corroborated warnings. The original warning trigger and synthetic relay are preserved.
-13. **Validation:** cross-module tests, data/model provenance, measured latency and confusion matrices on a properly documented dataset. Review privacy and security before any hosted deployment.
+13. **Integrated validation and CPU-efficient presentation:** [Phase 14](PHASE14.md) adds a cross-platform offline validation runner, guarded desktop startup, view-aware radar/twin animation, and an integrated loopback fixture test.
+14. **Final documentation and research validation:** architecture, data/model provenance, measured latency and confusion matrices on a properly documented dataset. Review privacy and security before any hosted deployment.
 
 ## Development constraints
 

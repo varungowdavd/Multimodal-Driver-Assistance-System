@@ -27,20 +27,27 @@ async function existingService(service){
   try{
     const response=await fetch('http://127.0.0.1:'+service.port+'/',{signal:AbortSignal.timeout(2000)});
     const data=await response.json();
-    if(response.ok&&data.service===service.expected)return true;
+    if(response.ok&&data.service===service.expected){
+      const health=await fetch('http://127.0.0.1:'+service.port+'/health',{signal:AbortSignal.timeout(2000)});
+      const status=await health.json();
+      if(health.ok&&status.status==='healthy')return true;
+    }
   }catch{}
   // Do not stop or replace a process occupying a local port.
-  throw new Error(service.name+' port '+service.port+' is occupied by an unverified service. Close it or start the expected service.');
+  throw new Error(service.name+' port '+service.port+' is occupied by an unverified or unhealthy service. Check that service in its own terminal; DriveSense will not stop it.');
 }
 function createLauncher(root,{write=()=>{},spawnProcess=spawn,exists=fs.existsSync,checkExisting=existingService}={}){
-  const owned=new Set();let stopping=false;
+  const owned=new Set();let stopping=false,startPromise=null;
   return {
     owned,
-    async start(){
-      const results=await Promise.all(SERVICES.map(async service=>{
+    start(){
+      if(startPromise)return startPromise;
+      if(stopping)return Promise.resolve(SERVICES.map(s=>({service:s.name,status:"cancelled"})));
+      startPromise=Promise.all(SERVICES.map(async service=>{
         try{
-          if(await checkExisting(service))return {service:service.name,status:'reused'};
+          const existsAlready=await checkExisting(service);
           if(stopping)return {service:service.name,status:'cancelled'};
+          if(existsAlready)return {service:service.name,status:'reused'};
           const spec=config(root,service);
           if(!exists(spec.python))throw new Error('Python virtual environment missing at '+spec.python);
           const child=spawnProcess(spec.python,spec.args,{cwd:spec.cwd,windowsHide:true,stdio:['ignore','pipe','pipe'],shell:false});
@@ -52,7 +59,7 @@ function createLauncher(root,{write=()=>{},spawnProcess=spawn,exists=fs.existsSy
           return {service:service.name,status:'starting'};
         }catch(error){write(error.message);return {service:service.name,status:'unavailable',error:error.message};}
       }));
-      return results;
+      return startPromise;
     },
     stop(){
       stopping=true;

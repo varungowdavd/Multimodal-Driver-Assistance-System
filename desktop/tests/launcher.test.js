@@ -30,3 +30,28 @@ test('closing before startup finishes prevents child processes',async()=>{
 });
 
 test('launches landmark API from isolated environment',()=>{const s=config('/project',SERVICES[2]);assert.deepEqual(s.args,['feature_server.py','--port','8003']);assert.match(s.cwd,/driver-monitoring$/);});
+
+test('concurrent startup requests spawn at most one child per configured service',async()=>{
+  let count=0;
+  const launcher=createLauncher('/project',{checkExisting:async()=>false,exists:()=>true,spawnProcess:()=>{
+    count++;const child=new EventEmitter();child.kill=()=>{};return child;
+  }});
+  const a=launcher.start(),b=launcher.start();
+  assert.equal(a,b);await Promise.all([a,b]);assert.equal(count,3);launcher.stop();
+});
+test('reuse requires both a recognizable identity and a healthy endpoint',async()=>{
+  const http=require('node:http'),{existingService}=require('../launcher');
+  let healthy=true,identity='DriveSense fixture';
+  const server=http.createServer((req,res)=>{
+    res.setHeader('content-type','application/json');
+    if(req.url==='/health'){res.statusCode=healthy?200:503;res.end(JSON.stringify({status:healthy?'healthy':'unavailable'}));}
+    else res.end(JSON.stringify({service:identity}));
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try{
+    const service={port:server.address().port,expected:'DriveSense fixture',name:'Fixture'};
+    assert.equal(await existingService(service),true);
+    healthy=false;await assert.rejects(existingService(service),/unverified or unhealthy/);
+    healthy=true;identity='Different service';await assert.rejects(existingService(service),/unverified or unhealthy/);
+  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});
