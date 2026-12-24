@@ -7,11 +7,12 @@ const {spawn}=require('node:child_process');
 const SERVICES=[
   {name:'Fatigue',folder:'yolo-model-server',port:8001,expected:'DriveSense fatigue detection'},
   {name:'Voice',folder:'voice-command-server',port:8002,expected:'DriveSense voice intelligence'},
+  {name:'Facial features',folder:'driver-monitoring',port:8003,expected:'DriveSense facial features',script:'feature_server.py'},
 ];
 function config(root,service,platform=process.platform) {
   const cwd=path.join(root,service.folder);
   return {cwd,python:path.join(cwd,'.venv',...(platform==='win32'?['Scripts','python.exe']:['bin','python'])),
-    args:['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(service.port)]};
+    args:service.script?[service.script,'--port',String(service.port)]:['-m','uvicorn','app:app','--host','127.0.0.1','--port',String(service.port)]};
 }
 function occupied(port){
   return new Promise(resolve=>{

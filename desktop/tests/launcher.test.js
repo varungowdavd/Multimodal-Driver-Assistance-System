@@ -15,16 +15,18 @@ test('existing healthy service is reused, owned process alone is stopped',async(
     const child=new EventEmitter();child.kill=()=>{child.killed=true;};children.push(child);return child;
   }});
   const result=await launcher.start();
-  assert.deepEqual(result.map(r=>r.status),['reused','starting']);
-  assert.equal(children.length,1);launcher.stop();assert.equal(children[0].killed,true);
+  assert.deepEqual(result.map(r=>r.status),['reused','starting','starting']);
+  assert.equal(children.length,2);launcher.stop();assert.ok(children.every(c=>c.killed));
 });
 test('occupied unknown service or missing venv is reported without launching',async()=>{
   const launcher=createLauncher('/project',{checkExisting:async s=>{if(s.port===8001)throw new Error('occupied');return false;},exists:()=>false,spawnProcess:()=>assert.fail('unexpected process')});
-  const resp=await launcher.start();assert.deepEqual(resp.map(r=>r.status),['unavailable','unavailable']);
+  const resp=await launcher.start();assert.deepEqual(resp.map(r=>r.status),['unavailable','unavailable','unavailable']);
 });
 test('closing before startup finishes prevents child processes',async()=>{
   let release;const waiting=new Promise(resolve=>release=resolve);
   const launcher=createLauncher('/project',{checkExisting:()=>waiting,exists:()=>true,spawnProcess:()=>assert.fail('unexpected process')});
   const start=launcher.start();launcher.stop();release(false);
-  assert.deepEqual((await start).map(r=>r.status),['cancelled','cancelled']);
+  assert.deepEqual((await start).map(r=>r.status),['cancelled','cancelled','cancelled']);
 });
+
+test('launches landmark API from isolated environment',()=>{const s=config('/project',SERVICES[2]);assert.deepEqual(s.args,['feature_server.py','--port','8003']);assert.match(s.cwd,/driver-monitoring$/);});

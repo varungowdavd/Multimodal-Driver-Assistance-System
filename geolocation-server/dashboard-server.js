@@ -10,6 +10,7 @@ const STATIC = new Map([
   ['/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
   ['/pcm-worklet.js', ['pcm-worklet.js', 'text/javascript; charset=utf-8']],
   ['/alert-policy.js', ['alert-policy.js', 'text/javascript; charset=utf-8']],
+  ['/feature-lab.js', ['feature-lab.js', 'text/javascript; charset=utf-8']],
   ['/radar-3d.js', ['radar-3d.js', 'text/javascript; charset=utf-8']],
   ['/warning.wav', ['warning.wav', 'audio/wav']],
 ]);
@@ -20,7 +21,8 @@ const frame = new RegExp('^/monitor/sessions/' + UUID + '/frame$');
 function route(method, rawUrl) {
   const url = new URL(rawUrl, 'http://127.0.0.1');
   const prefix = url.pathname.startsWith('/api/fatigue/') ? '/api/fatigue' :
-    url.pathname.startsWith('/api/voice/') ? '/api/voice' : null;
+    url.pathname.startsWith('/api/voice/') ? '/api/voice' :
+    url.pathname.startsWith('/api/features/') ? '/api/features' : null;
   if (!prefix) return null;
   const endpoint = url.pathname.slice(prefix.length);
   let limit = 0;
@@ -32,6 +34,10 @@ function route(method, rawUrl) {
       limit = 9 * 1024 * 1024;
     } else if (method === 'DELETE' && session.test(endpoint)) {}
     else return null;
+  } else if(prefix === '/api/features') {
+    if(method === 'GET' && endpoint === '/health') {}
+    else if(method === 'POST' && endpoint === '/observe') limit=512*1024;
+    else return null;
   } else {
     if (method === 'GET' && ['/health','/commands'].includes(endpoint)) {}
     else if (method === 'POST' && endpoint === '/predict') limit = 4096;
@@ -39,7 +45,7 @@ function route(method, rawUrl) {
     else return null;
   }
   if (!frame.test(endpoint) && url.search) return null;
-  return { service: prefix === '/api/fatigue' ? 'fatigue' : 'voice', endpoint: endpoint + url.search, limit };
+  return { service: prefix === '/api/fatigue' ? 'fatigue' : prefix === '/api/features' ? 'features' : 'voice', endpoint: endpoint + url.search, limit };
 }
 
 function headers(res) {
@@ -55,7 +61,7 @@ function json(res, status, detail) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify({ detail }));
 }
-function createDashboardServer({ fatiguePort = 8001, voicePort = 8002 } = {}) {
+function createDashboardServer({ fatiguePort = 8001, voicePort = 8002, featuresPort = 8003 } = {}) {
   let demo;
   const allowed = req => {
     const host = req.headers.host;
@@ -84,7 +90,7 @@ function createDashboardServer({ fatiguePort = 8001, voicePort = 8002 } = {}) {
     if (req.method === 'POST') {
       const type = req.headers['content-type'] || '';
       const upload = frame.test(target.endpoint.split('?')[0]) || target.endpoint === '/audio';
-      if (upload ? !type.startsWith('multipart/form-data;') : !type.startsWith('application/json')) {
+      if (target.service==='features' ? type!=='image/jpeg' : upload ? !type.startsWith('multipart/form-data;') : !type.startsWith('application/json')) {
         req.resume(); return json(res, 415, 'Unexpected request content type');
       }
     }
@@ -102,7 +108,7 @@ function createDashboardServer({ fatiguePort = 8001, voicePort = 8002 } = {}) {
       if (rejected || res.destroyed) return;
       const body = Buffer.concat(chunks);
       const upstream = http.request({
-        hostname: '127.0.0.1', port: target.service === 'fatigue' ? fatiguePort : voicePort,
+        hostname: '127.0.0.1', port: target.service === 'fatigue' ? fatiguePort : target.service === 'features' ? featuresPort : voicePort,
         method: req.method, path: target.endpoint,
         headers: { ...(req.headers['content-type'] ? {'Content-Type': req.headers['content-type']} : {}),
           'Content-Length': body.length },
@@ -114,7 +120,7 @@ function createDashboardServer({ fatiguePort = 8001, voicePort = 8002 } = {}) {
         response.on('error', () => res.destroy());
         response.pipe(res);
       });
-      upstream.setTimeout(target.endpoint === '/audio' ? 240000 : 60000, () => {
+      upstream.setTimeout(target.endpoint === '/audio' ? 240000 : target.service==='features' ? 5000 : 60000, () => {
         json(res, 504, 'Local service timed out'); upstream.destroy();
       });
       upstream.on('error', () => json(res, 503, 'Local ' + target.service + ' service unavailable'));

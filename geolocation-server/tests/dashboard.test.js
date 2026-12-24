@@ -12,6 +12,8 @@ test('gateway accepts only documented methods and paths',()=>{
   assert.equal(route('POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=1').limit,9*1024*1024);
   assert.equal(route('DELETE','/api/fatigue/monitor/sessions/'+id).service,'fatigue');
   assert.equal(route('POST','/api/voice/audio').service,'voice');
+  assert.equal(route('POST','/api/features/observe').service,'features');
+  assert.equal(route('POST','/api/features/observe?x=1'),null);
   for(const [method,url] of [['GET','/api/voice/docs'],['POST','/api/fatigue/health'],['GET','/api/fatigue/health?x=1'],['POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=0'],['POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=1&other=2'],['GET','/api/voice/../fatigue/health?x=1']]){
     assert.equal(route(method,url),null);
   }
@@ -27,10 +29,10 @@ function stub(label) {
 }
 function close(server){return new Promise(resolve=>server.close(resolve));}
 async function setup(t) {
-  const fatigue=await stub('fatigue'),voice=await stub('voice');
-  const demo=createDashboardServer({fatiguePort:fatigue.address().port,voicePort:voice.address().port});
+  const fatigue=await stub('fatigue'),voice=await stub('voice'),features=await stub('features');
+  const demo=createDashboardServer({fatiguePort:fatigue.address().port,voicePort:voice.address().port,featuresPort:features.address().port});
   const port=await demo.start(0);
-  t.after(async()=>{await demo.close();await close(fatigue);await close(voice);});
+  t.after(async()=>{await demo.close();await close(fatigue);await close(voice);await close(features);});
   return {url:'http://127.0.0.1:'+port,port,demo};
 }
 test('serves cockpit UI, scripts and aggregate health without media permissions on load',async t=>{
@@ -54,6 +56,7 @@ test('proxies real routes to the correct fixed local service',async t=>{
   const form=new FormData();form.append('file',new Blob(['frame'],{type:'image/jpeg'}),'frame.jpg');
   const frame=await fetch(url+'/api/fatigue/monitor/sessions/'+id+'/frame?sequence=7',{method:'POST',body:form}).then(r=>r.json());
   assert.equal(frame.path,'/monitor/sessions/'+id+'/frame?sequence=7');assert.match(frame.body,/frame.jpg/);
+  const feature=await fetch(url+'/api/features/observe',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:'jpeg-frame'}).then(r=>r.json());assert.equal(feature.service,'features');assert.equal(feature.body,'jpeg-frame');
 });
 test('blocks foreign origins, disallowed content types and oversized JSON',async t=>{
   const {url}=await setup(t);
@@ -62,6 +65,8 @@ test('blocks foreign origins, disallowed content types and oversized JSON',async
   assert.equal((await fetch(url+'/api/voice/predict',{method:'POST',body:'bad'})).status,415);
   assert.equal((await fetch(url+'/api/voice/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'x'.repeat(5000)})})).status,413);
   assert.equal((await fetch(url+'/api/voice/unknown')).status,404);
+  assert.equal((await fetch(url+'/api/features/observe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,415);
+  assert.equal((await fetch(url+'/api/features/observe',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:'x'.repeat(512*1024+1)})).status,413);
 });
 test('reports unavailable Python service honestly',async t=>{
   const unavailable=await stub('unused'),port=unavailable.address().port;await close(unavailable);

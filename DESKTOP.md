@@ -1,5 +1,7 @@
 # DriveSense Desktop — continuous cockpit monitoring
 
+**Phase 8 update:** See [PHASE8.md](PHASE8.md) for the new optional facial intelligence lab. The launcher also starts the Phase 6 landmark environment on port 8003; the existing YOLO alert logic remains independent. Four service status indicators are shown.
+
 Phase 5 enhancement: a distinct light cobalt / graphite cockpit with an
 orange sustained-drowsiness warning, real desktop window, projected 3D
 proximity scene, automatic sound, one-session controls and CSV event export.

@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const set = (id, value) => { $(id).textContent = value; };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const errorMessage = error => error?.message || String(error);
-const healthState = { fatigue: false, voice: false, geo: false };
+const healthState = { fatigue: false, voice: false, geo: false, features:false };
 let healthBusy = false;
 
 async function request(url, { timeout = 15000, ...options } = {}) {
@@ -55,13 +55,13 @@ function serviceBadge(name, online) {
 async function refreshHealth() {
   if (healthBusy) return;
   healthBusy = true; $('refresh').disabled = true;
-  const list = [['fatigue','/api/fatigue/health'], ['voice','/api/voice/health'], ['geo','/health']];
+  const list = [['fatigue','/api/fatigue/health'], ['voice','/api/voice/health'], ['geo','/health'], ['features','/api/features/health']];
   await Promise.all(list.map(async ([name, url]) => {
     try { const result = await request(url,{timeout:5000}); serviceBadge(name, result.status === 'healthy'); }
     catch { serviceBadge(name, false); }
   }));
   const count = Object.values(healthState).filter(Boolean).length;
-  set('onlineCount', count); set('availabilityText', count === 3 ? 'All local services reachable' : (3-count) + ' service(s) unavailable');
+  set('onlineCount', count); set('availabilityText', count === 4 ? 'All local services reachable' : (4-count) + ' service(s) unavailable');
   healthBusy = false; $('refresh').disabled = false;
 }
 $('refresh').addEventListener('click', refreshHealth);
@@ -90,7 +90,7 @@ function resetCameraUI() {
   const overlay = $('overlay'); overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height); overlay.hidden = true;
   $('cameraPlaceholder').hidden = false; set('cameraBadge','OFFLINE'); set('frameLabel','No frames');
   cameraState('inactive','Camera is off'); set('summaryLatency','—'); lastObservationAt = 0;
-  alertPolicy.reset();updateWarning();
+  alertPolicy.reset();updateWarning();clearLabUI('Monitoring stopped.');
 }
 async function cleanupCamera(run, message) {
   if (!run || run.closed) return;
@@ -99,6 +99,7 @@ async function cleanupCamera(run, message) {
   $('startCamera').disabled = true; $('stopCamera').disabled = true;
   set('cameraHint',message || 'Stopping camera session…');
   try { await run.pending; } catch {}
+  try { await run.labPromise; } catch {}
   if (run.session) {
     try { await request('/api/fatigue/monitor/sessions/' + run.session, {method:'DELETE',timeout:10000}); }
     catch { /* Backend session expires if deletion fails. */ }
@@ -109,7 +110,7 @@ async function cleanupCamera(run, message) {
 async function startCamera() {
   if (cameraRun || cameraClosing) return;
   if (!navigator.mediaDevices?.getUserMedia) return set('cameraHint','Camera access requires the local browser address and permission.');
-  const run = {stream:null,session:null,closed:false,pending:null,sequence:0};
+  const run = {stream:null,session:null,closed:false,pending:null,sequence:0,lab:null,labPromise:null};
   alertPolicy.reset();armSound();
   cameraRun = run; $('startCamera').disabled = true; $('stopCamera').disabled = false;
   set('cameraHint','Checking the model and requesting webcam permission…');
@@ -132,6 +133,7 @@ async function startCamera() {
     $('overlay').hidden = false; set('cameraBadge','LIVE'); cameraState('unknown','Waiting for model evidence');
     set('cameraHint','Camera active. Model observations are experimental; use only at rest.');
     log('Camera started','Local temporal monitoring session opened.');
+    run.lab=newLab();run.labPromise=featureLoop(run);
     await monitorLoop(run);
   } catch (error) {
     if (!run.closed) {
@@ -141,6 +143,115 @@ async function startCamera() {
   }
 }
 function jpeg(canvas) { return new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not prepare frame')),'image/jpeg',0.76)); }
+// One consented video feed, sampled independently of the existing YOLO loop.
+// Both paths reuse exactly the same JPEG whenever a fresh landmark frame is available.
+const F=DriveSenseFeatures;
+function newLab(){return {tracker:new F.Tracker(),latest:null,pair:null,history:[],epoch:0,lastUsed:-Infinity,lastSample:null};}
+function textMetric(id,value,digits=2){set(id,Number.isFinite(value)?value.toFixed(digits):'—');}
+function showPair(value){
+  const labels={unknown:'Unknown',aligned_open:'Aligned open',aligned_closure:'Aligned closure',mixed:'Mixed evidence'};
+  $('fusionResult').dataset.state=value.state;
+  set('fusionState',labels[value.state]||'Unknown');set('fusionReason',value.reason);
+  set('fusionPair',value.label?'YOLO '+value.label+' · '+Math.round(value.confidence*100)+'% · paired EAR '+value.ear.toFixed(3)+' · closure '+value.closure.toFixed(2)+'s':'—');
+}
+function chart(history,now){
+  const canvas=$('featureChart'),rect=canvas.getBoundingClientRect();
+  const w=Math.max(1,rect.width),h=Math.max(1,rect.height),ratio=Math.min(2,devicePixelRatio||1);
+  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+  const ctx=canvas.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);
+  const left=31,top=10,pw=Math.max(1,w-left-8),ph=Math.max(1,h-top-15);
+  const values=history.flatMap(d=>d.metrics?[d.metrics.ear,d.metrics.mar]:[]);
+  const max=Math.max(1,Math.ceil(Math.max(0,...values)*2)/2);
+  ctx.font='10px Segoe UI,sans-serif';ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=top+i*ph/4;ctx.strokeStyle='#ffffff16';ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-5,y);ctx.stroke();
+    ctx.fillStyle='#a6b8cf';ctx.fillText((max*(1-i/4)).toFixed(2),0,y+3);
+  }
+  for(const [key,color] of [['ear','#69b8ff'],['mar','#c99dff']]){
+    ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();let previous=null;
+    for(const p of history){
+      if(!p.metrics||now-p.time>30000||p.time>now){previous=null;continue;}
+      const x=left+pw*(1-(now-p.time)/30000),y=top+ph*(1-Math.min(max,p.metrics[key])/max);
+      if(previous===null||p.time-previous>500)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      previous=p.time;
+    }ctx.stroke();
+  }
+}
+function clearLabUI(reason){
+  for(const id of ['earValue','marValue','blinkValue','mouthCount','poseValue'])set(id,'—');
+  set('eyeDuration','Closure —');set('mouthDuration','Opening —');set('featureCadence','No observations');
+  showPair({state:'unknown',reason});set('featureHint',reason);chart([],performance.now());
+}
+function resetLab(run,reason){
+  if(!run?.lab)return;
+  const lab=run.lab;lab.epoch++;lab.tracker=new F.Tracker();lab.latest=null;lab.pair=null;lab.history=[];lab.lastSample=null;
+  clearLabUI(reason);
+}
+function showFeatures(lab,metrics,time,reason){
+  if(!metrics){
+    for(const id of ['earValue','marValue','blinkValue','mouthCount','poseValue'])set(id,'—');
+    set('eyeDuration','Closure —');set('mouthDuration','Opening —');set('featureCadence','No usable face');
+  }else{
+    textMetric('earValue',metrics.ear,3);textMetric('marValue',metrics.mar,3);
+    set('eyeDuration','Closure '+metrics.eyeSeconds.toFixed(2)+' s');set('mouthDuration','Opening '+metrics.mouthSeconds.toFixed(2)+' s');
+    set('blinkValue',metrics.blinkCount);set('mouthCount',metrics.mouthCount);
+    set('poseValue',metrics.pose?metrics.pose.map(x=>x.toFixed(1)+'°').join(' / '):'—');
+    const interval=lab.lastSample===null?null:time-lab.lastSample;
+    set('featureCadence',interval>0?(1000/interval).toFixed(1)+' samples/s · approximate':'Sampling');
+  }
+  lab.lastSample=time;
+  lab.history.push({time,metrics});lab.history=lab.history.filter(d=>time-d.time<=30000).slice(-250);
+  chart(lab.history,performance.now());set('featureHint',reason);
+}
+async function featureLoop(run){
+  const video=$('camera'),canvas=document.createElement('canvas'),lab=run.lab;
+  while(!run.closed){
+    if(!$('featureEnabled').checked||!healthState.features||!video.videoWidth){await wait(450);continue;}
+    const epoch=lab.epoch,time=performance.now();
+    canvas.width=640;canvas.height=Math.max(1,Math.round(video.videoHeight*640/video.videoWidth));
+    canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+    let raw,blob,metrics=null,reason;
+    try{
+      blob=await jpeg(canvas);if(run.closed||epoch!==lab.epoch)continue;
+      raw=await request('/api/features/observe',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob,timeout:3000});
+      if(run.closed||epoch!==lab.epoch)continue;
+      const f=F.validate(raw,canvas.width,canvas.height);
+      // Do not count durations or produce pairs from excessively old samples.
+      metrics=lab.tracker.observe(time,performance.now()-time<=F.MAX_LIVE_AGE?f:null);
+      reason=metrics?'Local facial observations; sampled counts are experimental.':raw.face_count>1?'Multiple faces: measurements unavailable.':'No usable fresh face observation.';
+    }catch{
+      if(run.closed||epoch!==lab.epoch)continue;
+      lab.tracker.observe(time,null);reason='Feature API unavailable; original YOLO monitoring continues.';
+    }
+    if(run.closed||epoch!==lab.epoch)continue;
+    if(metrics){
+      lab.latest={time,blob,width:canvas.width,height:canvas.height,metrics,version:lab.tracker.version,epoch};
+    }else{
+      lab.latest=null;lab.pair=null;showPair({state:'unknown',reason});
+    }
+    showFeatures(lab,metrics,time,reason);
+    await wait(Math.max(50,(metrics?200:500)-(performance.now()-time)));
+  }
+}
+$('featureEnabled').addEventListener('change',()=>{
+  if(cameraRun?.lab)resetLab(cameraRun,$('featureEnabled').checked?'Waiting for facial observations.':'Facial analysis disabled.');
+  else clearLabUI($('featureEnabled').checked?'Start monitoring to collect features.':'Facial analysis disabled.');
+});
+function reusablePair(run){
+  const lab=run.lab,p=lab?.latest;
+  if(!p||!$('featureEnabled').checked||p.epoch!==lab.epoch||p.time<=lab.lastUsed||performance.now()-p.time>500)return null;
+  lab.lastUsed=p.time;return p;
+}
+setInterval(()=>{
+  const lab=cameraRun?.lab;if(!lab)return;
+  const now=performance.now();
+  if(lab.pair&&(now-lab.pair.time>F.MAX_PAIR_AGE||lab.pair.version!==lab.tracker.version||lab.pair.epoch!==lab.epoch)){
+    lab.pair=null;showPair({state:'unknown',reason:'Paired evidence expired or continuity was lost.'});
+  }
+  if(lab.latest&&now-lab.latest.time>F.MAX_LIVE_AGE){
+    lab.latest=null;lab.pair=null;lab.tracker.observe(now,null);clearLabUI('Facial observation expired.');chart(lab.history,now);
+  }
+},350);
 function drawDetections(result, width, height) {
   const overlay = $('overlay'); overlay.width = width; overlay.height = height;
   const ctx = overlay.getContext('2d'); ctx.clearRect(0,0,width,height);
@@ -160,13 +271,19 @@ async function monitorLoop(run) {
   const capture = document.createElement('canvas'), video = $('camera');
   while (!run.closed) {
     if (!video.videoWidth || !video.videoHeight) { await wait(200); continue; }
-    capture.width=640; capture.height=Math.max(1,Math.round(video.videoHeight*640/video.videoWidth));
-    capture.getContext('2d').drawImage(video,0,0,capture.width,capture.height);
-    const blob = await jpeg(capture); if (run.closed) break;
+    const pair=reusablePair(run);
+    capture.width=pair?pair.width:640; capture.height=pair?pair.height:Math.max(1,Math.round(video.videoHeight*640/video.videoWidth));
+    if(!pair)capture.getContext('2d').drawImage(video,0,0,capture.width,capture.height);
+    const blob = pair?pair.blob:await jpeg(capture); if (run.closed) break;
     const seq=++run.sequence, before=performance.now();
     run.pending=upload('/api/fatigue/monitor/sessions/'+run.session+'/frame?sequence='+seq,blob,'frame.jpg',65000);
     const result=await run.pending;
     if (run.closed) break;
+    if(run.lab&&$('featureEnabled').checked){
+      const lab=run.lab;
+      const evidence=F.compare(pair&&pair.epoch===lab.epoch?pair:null,result,performance.now(),lab.tracker.version);
+      showPair(evidence);lab.pair=evidence.state==='unknown'?null:{time:pair.time,version:pair.version,epoch:pair.epoch};
+    }
     const stale=!!result.observation_stale;
     lastObservationAt=stale?0:performance.now()-Math.max(0,Number(result.observation_age_seconds)||0)*1000;
     alertPolicy.observe(result,performance.now());updateWarning();

@@ -9,18 +9,19 @@
 <script defer src="/socket.io/socket.io.js"></script>
 <script defer src="/alert-policy.js"></script>
 <script defer src="/radar-3d.js"></script>
+<script defer src="/feature-lab.js"></script>
 <script defer src="/dashboard.js"></script>
 </head>
 <body>
 <div class="app-shell">
   <header class="app-header">
     <a class="brand" href="#overview"><span class="brand-emblem" aria-hidden="true"><i></i><i></i><i></i></span><span>Drive<span class="blue">Sense</span><small>LOCAL RESEARCH COCKPIT</small></span></a>
-    <nav aria-label="Cockpit navigation"><a href="#overview">Overview</a><a href="#monitor">Vision</a><a href="#proximity">Proximity</a><a href="#voice">Voice</a><a href="#activity">Activity</a></nav>
+    <nav aria-label="Cockpit navigation"><a href="#overview">Overview</a><a href="#monitor">Vision</a><a href="#proximity">Proximity</a><a href="#features">Fusion</a><a href="#voice">Voice</a><a href="#activity">Activity</a></nav>
     <div class="header-actions"><div class="research-pill"><span></span> Stationary demo</div><button id="refresh" class="icon-button" type="button" aria-label="Refresh services" title="Refresh services">↻</button></div>
   </header>
   <main id="overview">
     <div class="heading"><div><h1>Driver cockpit</h1><p>Vision, voice and proximity intelligence in one local session.</p></div>
-      <div class="service-summary"><span class="service-dot"></span><div><strong><span id="onlineCount">—</span> / 3 services online</strong><small id="availabilityText">Checking local services</small></div></div></div>
+      <div class="service-summary"><span class="service-dot"></span><div><strong><span id="onlineCount">—</span> / 4 services online</strong><small id="availabilityText">Checking local services</small></div></div></div>
     <section class="command-deck" id="warningDeck" data-warning="inactive" aria-label="Monitoring and audible warning">
       <div class="deck-state">
         <div class="signal-orb" aria-hidden="true"><div class="signal-ring"></div><div class="signal-core"><span>◉</span></div></div>
@@ -46,6 +47,23 @@
         <div class="drivers"><div><span><i class="driver-dot"></i>Driver B</span><strong>100 m</strong><small id="driverB">Not connected</small></div><div><span><i class="driver-dot"></i>Driver C</span><strong>450 m</strong><small id="driverC">Not connected</small></div><div><span><i class="driver-dot far"></i>Driver D</span><strong>800 m</strong><small id="driverD">Not connected</small></div></div>
         <div class="geo-controls"><button id="startGeo" class="primary" type="button">Connect simulation</button><button id="stopGeo" class="outline" type="button" disabled>Disconnect</button><button id="sendAlert" class="outline warning-button" type="button" disabled>Test event</button></div>
         <label class="switch-label"><input id="relay" type="checkbox" disabled> Automatically relay detected fatigue demo events</label><p id="geoHint" class="fine" role="status">Synthetic locations only; no real GPS.</p>
+      </section>
+      <section class="panel fusion-panel" id="features">
+        <div class="panel-head"><div><h2>Facial intelligence lab</h2><p class="fine">Synchronized experimental observations · separate from audible warnings</p></div><div class="lab-controls"><span class="status" id="featuresHealth" data-state="pending">Checking</span><label class="switch-label"><input id="featureEnabled" type="checkbox" checked> Enable analysis</label></div></div>
+        <div class="lab-layout">
+          <div class="lab-main">
+            <div class="lab-metrics">
+              <div><small>Eye aspect ratio</small><strong id="earValue">—</strong><span id="eyeDuration">Closure —</span></div>
+              <div><small>Mouth aspect ratio</small><strong id="marValue">—</strong><span id="mouthDuration">Opening —</span></div>
+              <div><small>Blink candidates</small><strong id="blinkValue">—</strong><span>Last 60 s · sampled</span></div>
+              <div><small>Mouth-open candidates</small><strong id="mouthCount">—</strong><span>Last 60 s · sampled</span></div>
+            </div>
+            <div class="lab-pose"><span>Head orientation (X / Y / Z)</span><strong id="poseValue">—</strong><span id="featureCadence">No observations</span></div>
+            <div id="fusionResult" class="fusion-result" data-state="unknown"><div><span>Paired evidence</span><strong id="fusionState">Unknown</strong></div><p id="fusionReason">Waiting for a fresh pair of observations.</p><small id="fusionPair">—</small></div>
+          </div>
+          <div class="lab-graph"><div class="lab-graph-head"><strong>Facial feature trend</strong><span><i></i> EAR <i></i> MAR</span></div><canvas id="featureChart" aria-label="Eye and mouth aspect ratios over the last 30 seconds"></canvas><div class="lab-graph-foot"><span>Last 30 seconds</span><span>Ratios, not risk scores</span></div></div>
+        </div>
+        <p class="fine" id="featureHint">Enable monitoring to measure facial features locally. Missing evidence is unknown; sampling may miss rapid blinks.</p>
       </section>
       <section class="panel voice-panel" id="voice">
         <div class="panel-head"><div><span class="panel-subtitle">Speech &amp; intent</span><h2>Voice commands</h2></div><span class="status" id="voiceHealth" data-state="pending">Checking</span></div>

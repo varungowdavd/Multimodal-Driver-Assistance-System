@@ -1,12 +1,15 @@
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
-import json, subprocess, time, uuid, urllib.request, re, os, tempfile
+import json, subprocess, time, uuid, urllib.request, re, os, tempfile, hashlib, io
+from PIL import Image
 from playwright.sync_api import sync_playwright, expect
 
 root=Path(__file__).resolve().parents[1]
 preview_dir=tempfile.mkdtemp(prefix='drivesense-preview-')
 seen=[]
+feature_frames=set()
+paired_frames=[]
 session=str(uuid.uuid4())
 class Stub(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -16,19 +19,28 @@ class Stub(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.server.server_port==8001:
             self.send_json({'status':'healthy','classes':{'0':'awake','1':'drowsy'}})
+        elif self.server.server_port==8003:self.send_json({'status':'healthy','service':'DriveSense facial features'})
         else:self.send_json({'status':'healthy','intent_model':'ready'})
     def do_DELETE(self):
         seen.append(('delete',self.path));self.send_json({'deleted':True})
     def do_POST(self):
         data=self.rfile.read(int(self.headers.get('Content-Length','0')))
         seen.append(('post',self.path,len(data)))
-        if self.path=='/monitor/sessions':
+        if self.path=='/observe':
+            with Image.open(io.BytesIO(data)) as image:w,h=image.size
+            feature_frames.add(hashlib.sha256(data).hexdigest())
+            self.send_json({'ok':True,'face_count':1,'image_shape':{'width':w,'height':h},'features':{'ear':.12,'mar':.55,'face_box':[100,40,400,min(h,300)],'pose':[1,2,3]}})
+        elif self.path=='/monitor/sessions':
             assert json.loads(data)['drowsy_class_ids']==[1]
             self.send_json({'session_id':session})
         elif '/frame?sequence=' in self.path:
             assert b'frame.jpg' in data
             seq=int(self.path.split('=')[-1])
-            self.send_json({'state':'drowsy','observation_stale':False,'observation_age_seconds':0.1,'consecutive_drowsy':min(3,seq),'inference_time_ms':94.3,'detections':[{'class_name':'drowsy','confidence':.88,'bbox':{'x1':130,'y1':60,'x2':340,'y2':260}}],'image_shape':{'width':640,'height':360},'event':{'event_id':str(uuid.uuid4())} if seq==3 else None})
+            jpg=data[data.index(b'\xff\xd8'):data.rindex(b'\xff\xd9')+2]
+            digest=hashlib.sha256(jpg).hexdigest()
+            if digest in feature_frames:paired_frames.append(digest)
+            with Image.open(io.BytesIO(jpg)) as image:w,h=image.size
+            self.send_json({'ok':True,'state':'drowsy','observation_stale':False,'observation_age_seconds':0.1,'consecutive_drowsy':min(3,seq),'inference_time_ms':94.3,'detections':[{'class_name':'drowsy','confidence':.88,'bbox':{'x1':130,'y1':60,'x2':340,'y2':260}}],'image_shape':{'width':w,'height':h},'event':{'event_id':str(uuid.uuid4())} if seq==3 else None})
         else:
             if self.path=='/audio':assert b'RIFF' in data and b'WAVE' in data and len(data)>100000
             else:assert json.loads(data)['text']=='Turn on the AC'
@@ -36,7 +48,7 @@ class Stub(BaseHTTPRequestHandler):
 servers=[]
 p=None
 try:
-    for port in (8001,8002):
+    for port in (8001,8002,8003):
         s=ThreadingHTTPServer(('127.0.0.1',port),Stub);servers.append(s);Thread(target=s.serve_forever,daemon=True).start()
     p=subprocess.Popen(['node','dashboard-server.js'],cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     for i in range(40):
@@ -50,7 +62,7 @@ try:
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda e:print('console:',e.text) if e.type=='error' else None)
         page.goto('http://127.0.0.1:5173/')
-        expect(page.locator("#onlineCount")).to_have_text("3")
+        expect(page.locator("#onlineCount")).to_have_text("4")
         page.screenshot(path=str(Path(preview_dir)/'desktop.png'),full_page=True)
         page.get_by_role('button',name='Top view',exact=True).click()
         expect(page.get_by_role('button',name='3D view',exact=True)).to_be_visible()
@@ -73,6 +85,9 @@ try:
         page.get_by_role('button',name='Start monitoring').click()
         expect(page.locator("#streakValue")).to_have_text("3 / 3",timeout=25000)
         assert page.locator('#monitorState').inner_text()=='Drowsy observed'
+        expect(page.locator('#earValue')).to_have_text('0.120',timeout=20000)
+        expect(page.locator('#fusionState')).to_have_text(re.compile('Aligned closure|Mixed evidence'),timeout=20000)
+        assert paired_frames, 'No exact JPEG shared between feature and YOLO APIs'
         expect(page.locator('#warningDeck')).to_have_attribute('data-warning','active')
         expect(page.locator('#warningCount')).to_have_text('2',timeout=12000)
         page.get_by_role('button',name='Mute',exact=True).click()
@@ -87,6 +102,8 @@ try:
         expect(page.locator("#startCamera")).to_be_enabled(timeout=15000)
         assert page.locator('#camera').evaluate('(v)=>v.srcObject===null')
         expect(page.locator('#warningDeck')).to_have_attribute('data-warning','inactive')
+        expect(page.locator('#fusionState')).to_have_text('Unknown')
+        expect(page.locator('#earValue')).to_have_text('—')
         page.get_by_role('button',name='● Record',exact=True).click()
         expect(page.locator("#voiceStatus")).to_have_text("Command recognized",timeout=25000)
         assert any(x[1]=='/audio' for x in seen)
@@ -98,7 +115,7 @@ try:
         assert not errors,errors
         page.set_viewport_size({'width':390,'height':844})
         page.reload()
-        expect(page.locator("#onlineCount")).to_have_text("3")
+        expect(page.locator("#onlineCount")).to_have_text("4")
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         page.screenshot(path=str(Path(preview_dir)/'mobile.png'),full_page=True)
         browser.close()
