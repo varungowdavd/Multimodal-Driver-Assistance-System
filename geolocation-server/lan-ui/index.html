@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DriveSense | Wi-Fi proximity lab</title>
+<link rel="stylesheet" href="/lan.css">
+<script defer src="/socket.io/socket.io.js"></script><script defer src="/lan.js"></script>
+</head>
+<body>
+<header><div class="brand"><span class="mark">DS</span><div><strong>DriveSense</strong><small>Wi-Fi proximity lab</small></div></div><span id="connection" class="badge">Disconnected</span></header>
+<main>
+  <div class="intro"><h1>Two-device proximity test</h1><p>Join the same temporary room on both laptops. All positions are synthetic; no GPS, microphone or camera access.</p></div>
+  <section class="layout">
+    <div class="panel join"><h2>Join the room</h2><form id="joinForm">
+      <label for="code">Temporary room code</label><input id="code" type="password" required minlength="16" maxlength="64" autocomplete="off" placeholder="Code from host terminal">
+      <label for="position">Synthetic position</label><select id="position"><option value="A">A · 0 m</option><option value="B">B · 100 m</option><option value="C">C · 450 m</option><option value="D">D · 800 m</option></select>
+      <label class="consent"><input id="consent" type="checkbox" required> I agree to participate in this stationary synthetic test.</label>
+      <div class="actions"><button id="join" type="submit">Join room</button><button id="leave" class="secondary" type="button" disabled>Disconnect</button></div>
+    </form><p id="status" role="status" class="hint">Use the temporary code printed on the host laptop.</p></div>
+    <div class="panel stage"><div class="head"><div><h2>Proximity scenario</h2><p>500 m simulated radius around your selected position.</p></div><span class="badge blue" id="self">Not joined</span></div>
+      <div class="track" aria-label="Four synthetic positions at 0, 100, 450 and 800 metres">
+        <div class="track-line"></div><div class="track-range" id="range"></div>
+        <div class="point a" data-slot="A"><i></i><strong>A</strong><small>0 m</small></div>
+        <div class="point b" data-slot="B"><i></i><strong>B</strong><small>100 m</small></div>
+        <div class="point c" data-slot="C"><i></i><strong>C</strong><small>450 m</small></div>
+        <div class="point d" data-slot="D"><i></i><strong>D</strong><small>800 m</small></div>
+      </div>
+      <p class="hint">The markers are selectable test locations, not tracked vehicles. Changing position updates your own session only.</p>
+      <button id="send" type="button" disabled>Send simulated alert</button><span id="cooldown" class="hint"></span>
+    </div>
+    <div class="metrics panel"><div><small>Last alert · matched</small><strong id="matched">—</strong><span>Eligible peer sessions</span></div><div><small>Last alert · confirmed</small><strong id="confirmed">—</strong><span>Receiving browser acknowledgements</span></div><div><small>Alerts received</small><strong id="received">0</strong><span id="distance">No incoming test alert</span></div></div>
+    <div class="panel inbox"><div class="head"><div><h2>Delivery timeline</h2><p>Connection, test sends and actual peer acknowledgements.</p></div><button id="clear" class="secondary" type="button">Clear</button></div><div id="events" role="log" aria-live="polite"><p class="hint">No events yet.</p></div></div>
+  </section>
+  <footer>Research demonstration only · Private trusted Wi-Fi · Unencrypted HTTP · No live driver alerts</footer>
+</main>
+</body></html>

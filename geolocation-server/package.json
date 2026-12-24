@@ -7,6 +7,8 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "demo": "node demo-server.js",
+    "lan": "node lan-server.js",
+    "test:lan": "node --test tests/lan.test.js tests/lan-ui.test.js",
     "test": "node --test tests/geo-core.test.js",
     "demo:test": "node demo-test-client.js",
     "dashboard": "node dashboard-server.js",

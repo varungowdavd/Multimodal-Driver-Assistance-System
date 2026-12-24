@@ -10,6 +10,10 @@ The new **facial intelligence lab** includes live facial ratios, sampled counts,
 
 See [DESKTOP.md](DESKTOP.md) for the local Electron app, one-session monitoring, repeating warning sound and 3D radar. After the one-time installation, launch `Start-DriveSense.cmd` in the repository root.
 
+## Two-device Wi-Fi proximity test
+
+See [LAN-TEST.md](LAN-TEST.md) for the separate temporary join-code room on a trusted private Wi-Fi network. It tests synthetic positions and receiving-browser acknowledgements without exposing the desktop or model APIs. No live GPS or automatic cockpit-to-LAN alert integration is included.
+
 ## Architecture (local prototype)
 
 ```mermaid
