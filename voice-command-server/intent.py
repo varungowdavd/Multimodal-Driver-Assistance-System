@@ -6,6 +6,10 @@ from threading import Lock
 
 import numpy as np
 
+from multilingual import (COMMANDS, LANGUAGES, LANGUAGE_MODES, LOCAL_LATIN,
+                          normalize, script_hint, exact_match, language_response,
+                          rejection_message)
+
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_FILE = BASE_DIR / "artifacts" / "intent_model.json"
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L12-v2"
@@ -33,6 +37,8 @@ VEHICLE_RESPONSES = {
     "all_doors_close": "Demo: close both doors.",
 }
 RESPONSES.update(VEHICLE_RESPONSES)
+if set(COMMANDS) != set(RESPONSES):
+    raise ValueError("Multilingual vocabulary must cover every supported intent")
 VEHICLE_WORDS = re.compile(r"\b(?:lights?|headlights?|headlamps?|doors?)\b", re.I)
 
 
@@ -58,7 +64,7 @@ def vehicle_intent(text):
     return None
 MIN_CONFIDENCE = 0.45
 MIN_MARGIN = 0.12
-GUARD = re.compile(r"\b(?:not|never|don't|dont|do not|and|then|also|without|unless|instead)\b", re.I)
+GUARD = re.compile(r"\b(?:not|never|don't|dont|do not|and|or|but|then|also|without|unless|instead)\b", re.I)
 
 
 def load_embedder():
@@ -87,11 +93,23 @@ def train_weights(features, labels):
     }
 
 
-def rejected(text, reason, score=None, margin=None):
+def rejected(text, reason, score=None, margin=None, language="en"):
     return {"text": text, "intent": UNKNOWN, "accepted": False,
             "score": score, "margin": margin, "reason": reason,
-            "response": "Command not recognized. Please use one supported command.",
-            "executed": False}
+            "response": rejection_message(language, reason),
+            "response_language": language, "command_language": None,
+            "canonical_command": None, "executed": False}
+
+
+def recognized(text, intent, command_language, response_language, method="exact_command", score=None, margin=None):
+    return {
+        "text": text, "intent": intent, "accepted": True,
+        "score": score, "margin": margin, "recognition_method": method,
+        "command_language": command_language, "response_language": response_language,
+        "canonical_command": COMMANDS[intent]["en"][0],
+        "response": language_response(intent, response_language, RESPONSES[intent]),
+        "executed": False,
+    }
 
 
 class IntentClassifier:
@@ -129,21 +147,47 @@ class IntentClassifier:
         p = np.exp(logits - logits.max(axis=1, keepdims=True))
         return p / p.sum(axis=1, keepdims=True)
 
-    def classify(self, text):
+    def classify(self, text, language="auto"):
+        if language not in LANGUAGE_MODES:
+            raise ValueError("Unsupported language mode")
+        text = " ".join(text.strip().split())
+        hint = script_hint(text)
+        response_language = language if language in LANGUAGES else hint if hint in LANGUAGES else "en"
+        if not text or len(text) > 500:
+            return rejected(text, "empty_or_overlong_text", language=response_language)
+        if hint in ("mixed", "other"):
+            return rejected(text, "unsupported_language", language=response_language)
+        if GUARD.search(text.replace("’", "'")):
+            return rejected(text, "ambiguous_or_negated_command", language=response_language)
+
+        match = exact_match(text, language)
+        if match:
+            intent, command_language = match
+            return recognized(text, intent, command_language,
+                              command_language if language == "auto" else response_language)
+
+        # Explicitly selected Kannada/Hindi may use complete English vehicle
+        # shortcuts; unmatched local speech must never reach the English ML
+        # classifier. Auto also rejects local-script and common Roman markers.
+        if hint in ("kn", "hi"):
+            reason = "language_mismatch" if language not in ("auto", hint) else "unsupported_local_command"
+            return rejected(text, reason, language=response_language)
+        vehicle = vehicle_intent(text)
+        if vehicle:
+            return recognized(text, vehicle, "en", response_language)
+        if language in ("kn", "hi") or LOCAL_LATIN.search(normalize(text)):
+            return rejected(text, "unsupported_local_command", language=response_language)
+        if VEHICLE_WORDS.search(text) or re.search(r"\bhead\s+lights?\b", text, re.I):
+            return rejected(text, "unsupported_vehicle_command", language=response_language)
+        return self.classify_embedding(text)
+
+    def classify_embedding(self, text):
+        """Legacy English ML path, also used by model-only held-out evaluation."""
         text = " ".join(text.strip().split())
         if not text or len(text) > 500:
             return rejected(text, "empty_or_overlong_text")
         if GUARD.search(text.replace("’", "'")):
             return rejected(text, "ambiguous_or_negated_command")
-        vehicle = vehicle_intent(text)
-        if vehicle:
-            return {
-                "text": text, "intent": vehicle, "accepted": True,
-                "score": None, "margin": None, "recognition_method": "exact_command",
-                "response": VEHICLE_RESPONSES[vehicle], "executed": False,
-            }
-        if VEHICLE_WORDS.search(text) or re.search(r"\bhead\s+lights?\b", text, re.I):
-            return rejected(text, "unsupported_vehicle_command")
         scores = self.probabilities([text])[0]
         order = np.argsort(scores)[::-1]
         first, second = order[:2]
@@ -151,9 +195,6 @@ class IntentClassifier:
         margin = float(score - scores[second])
         intent = self.classes[first]
         if intent == UNKNOWN or score < MIN_CONFIDENCE or margin < MIN_MARGIN:
-            return rejected(text, "unsupported_or_uncertain", score, margin)
-        return {
-            "text": text, "intent": intent, "accepted": True,
-            "score": score, "margin": margin,
-            "response": RESPONSES[intent], "executed": False,
-        }
+            return rejected(text, "unsupported_or_uncertain", score, margin, "en")
+        return recognized(text, intent, "en", "en",
+                          method="embedding_classifier", score=score, margin=margin)

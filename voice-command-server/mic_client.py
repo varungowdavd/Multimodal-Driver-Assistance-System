@@ -8,6 +8,7 @@ import httpx
 def main():
     parser = argparse.ArgumentParser(description="DriveSense stationary microphone demo")
     parser.add_argument("--url", default="http://127.0.0.1:8002")
+    parser.add_argument("--language", choices=("auto", "en", "kn", "hi"), default="auto")
     parser.add_argument("--device", type=int, default=None)
     parser.add_argument("--list-devices", action="store_true")
     args = parser.parse_args()
@@ -36,7 +37,7 @@ def main():
                 wav.setframerate(rate)
                 wav.writeframes(recording.astype("<i2", copy=False).tobytes())
             print("Transcribing locally; the first request may download the speech model.", flush=True)
-            result = client.post("/audio", files={"file": ("command.wav", buffer.getvalue(), "audio/wav")})
+            result = client.post("/audio", data={"language": args.language}, files={"file": ("command.wav", buffer.getvalue(), "audio/wav")})
             if result.is_error:
                 print(result.status_code, result.text)
                 return

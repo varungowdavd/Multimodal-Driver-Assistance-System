@@ -34,7 +34,7 @@ def main():
     artifact = train_weights(x, [r["intent"] for r in train])
     classifier = IntentClassifier(encoder, artifact)
     expected = [r["intent"] for r in evaluation]
-    predicted = [classifier.classify(r["text"])["intent"] for r in evaluation]
+    predicted = [classifier.classify_embedding(r["text"])["intent"] for r in evaluation]
     labels = sorted(LABELS)
     report = classification_report(expected, predicted, labels=labels,
                                    zero_division=0, output_dict=True)
@@ -43,7 +43,7 @@ def main():
     temp.write_text(json.dumps(artifact), encoding="utf-8")
     temp.replace(MODEL_FILE)
     (MODEL_FILE.parent / "evaluation.json").write_text(json.dumps({
-        "scope": "Small, synthetic held-out text commands; not speech or road validation",
+        "scope": "Small, synthetic held-out English ML-only commands; excludes exact multilingual grammar, not speech or road validation",
         "train_examples": len(train), "evaluation_examples": len(evaluation),
         "labels": labels, "accuracy": accuracy_score(expected, predicted),
         "classification_report": report,

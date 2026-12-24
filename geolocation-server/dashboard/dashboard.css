@@ -91,3 +91,24 @@
 @media(max-width:1050px){.twin-layout{grid-template-columns:minmax(0,1.6fr) minmax(236px,.85fr)}}
 @media(max-width:850px){.twin-layout{grid-template-columns:1fr}.twin-scene{min-height:400px}}
 @media(max-width:480px){.twin-scene{min-height:320px}.twin-top,.twin-bottom{left:10px;right:10px}.twin-top strong{font-size:16px}.twin-command-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Multilingual assistant: compact language selection and native-script phrases */
+.voice-language{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.voice-language label{font-weight:650;font-size:12px;color:#3a526f}
+.voice-language select{font:inherit;font-size:13px;font-weight:600;color:#223a59;border:1px solid #ccd9e7;background:#f7faff;border-radius:8px;min-height:38px;padding:7px 9px;max-width:60%;cursor:pointer}
+.voice-language select:disabled{opacity:.65;cursor:not-allowed}
+.voice-language select:focus-visible,.voice-catalog summary:focus-visible{outline:2px solid #2365ee;outline-offset:3px}
+.voice-examples{padding:10px 0 1px}
+.voice-examples-head{display:flex;justify-content:space-between;align-items:center;gap:9px;margin-bottom:8px}
+.voice-examples-head strong{font-size:12px;color:#304762}.voice-examples-head small{font-size:11px;color:#748399}
+.voice-examples .suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.voice-examples button{white-space:normal;overflow-wrap:anywhere;text-align:left;font-size:12px;line-height:1.55;padding:9px 11px;min-height:39px;font-weight:650;background:#f2f7fb;color:#355776;border:1px solid #d7e3ed;border-radius:8px}
+.voice-examples button:hover:not(:disabled){background:#e4eef8;border-color:#a2bbd5}
+.voice-catalog{margin-top:10px;border-top:1px solid #e0e7ef;padding-top:8px}
+.voice-catalog summary{cursor:pointer;color:#486680;font-weight:650;font-size:12px;padding:5px 0}
+.voice-catalog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 0 2px}
+.voice-metadata{font-size:11px;font-weight:650;color:#55738d;margin-top:5px;overflow-wrap:anywhere}
+.voice-canonical{display:block;margin-top:6px;color:#315f80;font-weight:650;font-size:11px;overflow-wrap:anywhere}
+.voice-canonical[hidden]{display:none}
+.voice-result #voiceTranscript,.voice-result #voiceResponse,.voice-examples button,.command-form input,.voice-language select{font-family:"Nirmala UI","Segoe UI","Noto Sans Kannada","Noto Sans Devanagari",sans-serif}
+@media(max-width:420px){.voice-examples .suggestions,.voice-catalog-grid{grid-template-columns:1fr}.voice-language select{max-width:62%}}

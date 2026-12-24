@@ -1,8 +1,9 @@
-"""Bounded PCM WAV decoding and local CPU Whisper speech-to-English."""
+"""Bounded PCM WAV decoding and local CPU Whisper original-language transcription."""
 import io
 import math
 import wave
 from threading import Lock
+from multilingual import LANGUAGE_MODES
 import numpy as np
 
 MAX_AUDIO_BYTES = 3 * 1024 * 1024
@@ -44,16 +45,25 @@ class WhisperTranscriber:
     def loaded(self):
         return self.model is not None
 
-    def transcribe(self, audio):
+    def transcribe(self, audio, language="auto"):
+        if language not in LANGUAGE_MODES:
+            raise ValueError("Unsupported language mode")
+        forced = language != "auto"
         with self.lock:
             if not self.loaded:
                 from faster_whisper import WhisperModel
                 self.model = WhisperModel("base", device="cpu", compute_type="int8")
             segments, info = self.model.transcribe(
-                audio, task="translate", beam_size=3, vad_filter=True,
+                audio, language=language if forced else None, task="transcribe", beam_size=3, vad_filter=True,
                 condition_on_previous_text=False,
             )
             text = " ".join(segment.text.strip() for segment in segments).strip()
-            return {"text": text, "detected_language": info.language,
-                    "language_probability": float(info.language_probability),
-                    "transcript_language": "en"}
+            probability = None
+            if not forced:
+                value = float(info.language_probability)
+                if math.isfinite(value) and 0 <= value <= 1:
+                    probability = value
+            return {"text": text, "detected_language": None if forced else info.language,
+                    "language_probability": probability,
+                    "transcript_language": language if forced else info.language,
+                    "language_source": "selected" if forced else "detected"}

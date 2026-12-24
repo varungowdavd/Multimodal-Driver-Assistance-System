@@ -88,3 +88,14 @@ test('same local gateway supports four independent proximity clients',async t=>{
     await new Promise(resolve=>setTimeout(resolve,400));assert.deepEqual(messages,[0,1,1,0]);
   }finally{sockets.forEach(s=>s.disconnect());}
 });
+
+test('gateway preserves multilingual JSON and multipart language fields and command catalog route',async t=>{
+  const {url}=await setup(t);
+  const body={text:'ಎಡ ಬಾಗಿಲು ಮುಚ್ಚಿ',language:'kn'};
+  const typed=await fetch(url+'/api/voice/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
+  assert.deepEqual(JSON.parse(typed.body),body);
+  const form=new FormData();form.append('file',new Blob(['wav'],{type:'audio/wav'}),'command.wav');form.append('language','hi');
+  const recorded=await fetch(url+'/api/voice/audio',{method:'POST',body:form}).then(r=>r.json());
+  assert.equal(recorded.path,'/audio');assert.match(recorded.body,/name="language"[\s\S]*hi/);
+  assert.equal((await fetch(url+'/api/voice/commands').then(r=>r.json())).path,'/commands');
+});

@@ -13,8 +13,9 @@ async function request(url, { timeout = 15000, ...options } = {}) {
   return body;
 }
 const jsonPost = (url, body, timeout) => request(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body), timeout });
-const upload = (url, file, name, timeout) => {
+const upload = (url, file, name, timeout, fields = {}) => {
   const form = new FormData(); form.append('file', file, name);
+  for(const [key,value] of Object.entries(fields))form.append(key,value);
   return request(url, { method:'POST', body:form, timeout });
 };
 
@@ -376,38 +377,89 @@ setInterval(updateWarning,200);
 // Voice commands use the existing text and WAV endpoints. Simulated state only.
 const digitalTwin = window.DriveSenseTwin.mount(document,window);
 // No actual command execution. AudioWorklet delivers mono PCM; stop the microphone before POST.
-let voiceBusy=false, micRun=null;
+let voiceBusy=false, micRun=null, voiceCatalog=null, catalogBusy=false;
+const VOICE_LANGUAGES={auto:'Auto detect',en:'English',kn:'Kannada',hi:'Hindi'};
+const QUICK_INTENTS=['lights_on','left_door_close','air_conditioning_on','volume_up'];
+function currentVoiceLanguage(){const value=$('voiceLanguage').value;return Object.hasOwn(VOICE_LANGUAGES,value)?value:'auto';}
+function resetVoiceResult(){
+  set('voiceAccepted','—');set('voiceScore','—');set('voiceLatency','— ms');
+  set('voiceTranscript','Waiting for result…');set('voiceLanguageResult','—');
+  set('voiceResponse','');$('voiceCanonical').hidden=true;
+}
+function voiceExampleButton(row,code){
+  const example=row.examples?.[code];
+  if(typeof example!=='string'||!example.trim()||example.length>500)return null;
+  const b=document.createElement('button');b.type='button';b.dataset.command=example;b.textContent=example;b.lang=code;b.disabled=voiceBusy;
+  b.addEventListener('click',()=>{$('commandInput').value=example;submitText(example);});
+  return b;
+}
+function renderVoiceExamples(){
+  if(!voiceCatalog)return;
+  const mode=currentVoiceLanguage(),code=mode==='auto'?'en':mode;
+  const quick=$('voiceSuggestions'),catalog=$('voiceCatalog');quick.replaceChildren();catalog.replaceChildren();
+  for(const intent of QUICK_INTENTS){
+    const row=voiceCatalog.find(r=>r.intent===intent);
+    if(row){const b=voiceExampleButton(row,code);if(b)quick.append(b);}
+  }
+  for(const row of voiceCatalog){const b=voiceExampleButton(row,code);if(b)catalog.append(b);}
+  if(!quick.children.length)set('voiceSuggestions','Type or record one supported command.');
+}
+async function loadVoiceCatalog(){
+  if(catalogBusy)return;catalogBusy=true;
+  try{
+    const result=await request('/api/voice/commands',{timeout:7000});
+    if(!Array.isArray(result.commands))throw new Error('Invalid command catalog');
+    voiceCatalog=result.commands.filter(row=>row&&typeof row.intent==='string'&&row.examples&&typeof row.examples==='object');
+    renderVoiceExamples();
+  }catch{if(!voiceCatalog)set('voiceSuggestions','Examples unavailable. Refresh services to retry.');}
+  finally{catalogBusy=false;}
+}
+$('voiceLanguage').addEventListener('change',()=>{
+  const mode=currentVoiceLanguage();
+  $('commandInput').placeholder={auto:'Type in English, Kannada or Hindi',en:'Try: Turn on headlights',kn:'ಉದಾ: ಲೈಟ್ ಆನ್ ಮಾಡಿ',hi:'जैसे: लाइट चालू करो'}[mode];
+  renderVoiceExamples();if(!voiceCatalog)loadVoiceCatalog();
+});
+$('refresh').addEventListener('click',loadVoiceCatalog);loadVoiceCatalog();
 function voiceControls(busy, recording=false) {
-  voiceBusy=busy; $('sendCommand').disabled=busy; $('commandInput').disabled=busy;
+  voiceBusy=busy; $('sendCommand').disabled=busy; $('commandInput').disabled=busy; $('voiceLanguage').disabled=busy;
   document.querySelectorAll('[data-command],[data-twin-command]').forEach(el=>el.disabled=busy);
   $('recordVoice').disabled=busy&&!recording; set('recordVoice',recording?'■ Cancel':'● Record');
   $('voiceStage').classList.toggle('recording',recording);
 }
 function renderVoice(result) {
   set('voiceTranscript',result.text || 'No audible command');
+  $('voiceTranscript').lang=['en','kn','hi'].includes(result.transcript_language||result.command_language)?(result.transcript_language||result.command_language):'';
+  $('voiceResponse').lang=['en','kn','hi'].includes(result.response_language)?result.response_language:'en';
+  const language=result.transcript_language||result.command_language||null;
+  const label=Object.hasOwn(VOICE_LANGUAGES,language)?VOICE_LANGUAGES[language]:language?'Unsupported language':'Unknown';
+  let details=language?label:'No language identified';
+  if(result.language_source==='selected')details+=' · Selected';
+  else if(result.language_source==='detected')details+=Number.isFinite(result.language_probability)?' · Detected '+Math.round(result.language_probability*100)+'%':' · Detected';
+  else if(result.command_language)details+=' · Text command';
+  if(result.command_language&&result.command_language!==language&&Object.hasOwn(VOICE_LANGUAGES,result.command_language))details+=' · '+VOICE_LANGUAGES[result.command_language]+' command';
+  set('voiceLanguageResult',details);
+  $('voiceCanonical').hidden=!(result.accepted===true&&typeof result.canonical_command==='string');
+  if(!$('voiceCanonical').hidden)set('voiceCanonical','Action: '+result.canonical_command);
   set('voiceResponse',result.response || 'No response');
   set('voiceAccepted',result.accepted?'Recognized':'Not recognized');
   set('voiceScore',result.recognition_method==='exact_command'?'Exact':Number.isFinite(result.score)?Math.round(result.score*100)+'%':'—');
   set('voiceLatency',Number.isFinite(result.processing_ms)?Math.round(result.processing_ms)+' ms':'— ms');
   set('voiceStatus',result.accepted?'Command recognized':'Command rejected');
   const simulation=digitalTwin?.applyVoice(result);
-  set('voiceHint',simulation?.handled?'Simulation · '+simulation.description:'No simulated action applied. No vehicle action executed.');
+  set('voiceHint',simulation?.handled?'Simulation · '+simulation.description:result.reason==='uncertain_language'?'Select your language and repeat the command. No action applied.':result.reason==='unsupported_language'?'Select English, Kannada or Hindi. No action applied.':'No simulated action applied. Try a listed command.');
   if(simulation?.changed)log('Digital twin updated',simulation.description);
   log(result.accepted?'Voice command recognized':'Voice command rejected',result.accepted?String(result.intent).replaceAll('_',' '):'No supported intent accepted',result.accepted?'':'warn');
 }
 function voiceError(error) {
-  set('voiceStatus','Command unavailable'); set('voiceHint',errorMessage(error)); log('Voice request failed',errorMessage(error),'error');
+  resetVoiceResult();set('voiceTranscript','Command unavailable');set('voiceStatus','Command unavailable'); set('voiceHint',errorMessage(error)); log('Voice request failed',errorMessage(error),'error');
 }
 async function submitText(text) {
   if(voiceBusy||!text.trim())return;
-  voiceControls(true);set('voiceStatus','Analyzing command…');set('voiceHint','Waiting for the local intent classifier.');
-  try { renderVoice(await jsonPost('/api/voice/predict',{text:text.trim()},65000)); }
+  const language=currentVoiceLanguage();resetVoiceResult();voiceControls(true);set('voiceStatus','Analyzing command…');set('voiceHint','Waiting for the local intent classifier.');
+  try { renderVoice(await jsonPost('/api/voice/predict',{text:text.trim(),language},65000)); }
   catch(error){voiceError(error);}finally{voiceControls(false);}
 }
 $('commandForm').addEventListener('submit',e=>{e.preventDefault();submitText($('commandInput').value);});
-document.querySelectorAll('[data-command]').forEach(b=>b.addEventListener('click',()=>{
-  $('commandInput').value=b.dataset.command; $('commandInput').focus();
-}));
 document.querySelectorAll('[data-twin-command]').forEach(b=>b.addEventListener('click',()=>{
   $('commandInput').value=b.dataset.twinCommand;
   submitText(b.dataset.twinCommand);
@@ -429,7 +481,7 @@ async function recordVoice() {
   if(micRun){const run=micRun;run.cancelled=true;run.finish?.(null);await releaseMic(run);if(micRun===run)micRun=null;voiceControls(false);set('voiceStatus','Recording cancelled');set('voiceHint','No audio was submitted.');return;}
   if(voiceBusy)return;
   if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext)return voiceError(new Error('Microphone or Web Audio is unavailable.'));
-  const run={cancelled:false,stream:null,context:null,node:null,source:null};micRun=run;
+  const run={cancelled:false,stream:null,context:null,node:null,source:null,language:currentVoiceLanguage()};micRun=run;
   voiceControls(true,true);set('voiceStatus','Requesting microphone…');set('voiceHint','Starting consents to five seconds of local audio processing.');
   try {
     const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});
@@ -452,8 +504,8 @@ async function recordVoice() {
       run.source.connect(run.node);run.node.connect(run.context.destination);
     });
     await releaseMic(run);if(run.cancelled||!recorded)return;
-    micRun=null;voiceControls(true);set('voiceStatus','Transcribing locally…');set('voiceHint','First audio request may take longer while the model loads.');
-    renderVoice(await upload('/api/voice/audio',wavBlob(recorded,rate),'command.wav',245000));
+    micRun=null;resetVoiceResult();voiceControls(true);set('voiceStatus','Transcribing locally…');set('voiceHint','First audio request may take longer while the model loads.');
+    renderVoice(await upload('/api/voice/audio',wavBlob(recorded,rate),'command.wav',245000,{language:run.language}));
   }catch(error){if(!run.cancelled)voiceError(error);}
   finally{await releaseMic(run);if(micRun===run)micRun=null;if(!run.cancelled)voiceControls(false);}
 }

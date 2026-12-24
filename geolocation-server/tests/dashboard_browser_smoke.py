@@ -20,6 +20,9 @@ class Stub(BaseHTTPRequestHandler):
         if self.server.server_port==8001:
             self.send_json({'status':'healthy','classes':{'0':'awake','1':'drowsy'}})
         elif self.server.server_port==8003:self.send_json({'status':'healthy','service':'DriveSense facial features'})
+        elif self.path=='/commands':
+            self.send_json({'commands':[{'intent':'lights_on','examples':{'en':'Turn on headlights','kn':'ಲೈಟ್ ಆನ್ ಮಾಡಿ','hi':'लाइट चालू करो'}},
+                {'intent':'air_conditioning_on','examples':{'en':'Turn on AC','kn':'ಎಸಿ ಆನ್ ಮಾಡಿ','hi':'एसी चालू करो'}}], 'languages':{'en':'English','kn':'ಕನ್ನಡ','hi':'हिन्दी'}})
         else:self.send_json({'status':'healthy','intent_model':'ready'})
     def do_DELETE(self):
         seen.append(('delete',self.path));self.send_json({'deleted':True})
@@ -41,10 +44,25 @@ class Stub(BaseHTTPRequestHandler):
             if digest in feature_frames:paired_frames.append(digest)
             with Image.open(io.BytesIO(jpg)) as image:w,h=image.size
             self.send_json({'ok':True,'state':'drowsy','observation_stale':False,'observation_age_seconds':0.1,'consecutive_drowsy':min(3,seq),'inference_time_ms':94.3,'detections':[{'class_name':'drowsy','confidence':.88,'bbox':{'x1':130,'y1':60,'x2':340,'y2':260}}],'image_shape':{'width':w,'height':h},'event':{'event_id':str(uuid.uuid4())} if seq==3 else None})
+        elif self.path=='/audio':
+            assert b'RIFF' in data and b'WAVE' in data and len(data)>100000
+            assert re.search(rb'name="language"\r\n\r\nhi\r\n',data)
+            self.send_json({'text':'लाइट बंद करो','intent':'lights_off','accepted':True,'score':None,'processing_ms':907.78,
+                            'response':'सिमुलेशन आदेश: लाइट बंद करो।','response_language':'hi','command_language':'hi','transcript_language':'hi',
+                            'language_source':'selected','language_probability':None,'canonical_command':'Turn off headlights','recognition_method':'exact_command','executed':False})
         else:
-            if self.path=='/audio':assert b'RIFF' in data and b'WAVE' in data and len(data)>100000
-            else:assert json.loads(data)['text']=='Turn on the AC'
-            self.send_json({'text':'Turn on AC','intent':'air_conditioning_on','accepted':True,'score':.8454,'processing_ms':907.78,'response':'Demo: turn air conditioning on.','executed':False})
+            request=json.loads(data)
+            if request['text']=='ಲೈಟ್ ಆನ್ ಮಾಡಿ':
+                assert request['language']=='kn'
+                self.send_json({'text':request['text'],'intent':'lights_on','accepted':True,'score':None,'processing_ms':2,
+                                'response':'ಸಿಮ್ಯುಲೇಷನ್ ಆದೇಶ: ಲೈಟ್ ಆನ್ ಮಾಡಿ.','response_language':'kn','command_language':'kn',
+                                'canonical_command':'Turn on headlights','recognition_method':'exact_command','executed':False})
+            else:
+                assert request=={'text':'Turn on AC','language':'en'}
+                self.send_json({'text':'Turn on AC','intent':'air_conditioning_on','accepted':True,'score':.8454,'processing_ms':907.78,
+                                'response':'Demo: turn air conditioning on.','response_language':'en','command_language':'en',
+                                'canonical_command':'Turn on AC','executed':False})
+
 servers=[]
 p=None
 try:
@@ -72,9 +90,14 @@ try:
         page.get_by_role('button',name='Test event').click()
         expect(page.locator("#receiptCount")).to_have_text("2")
         assert page.locator('#driverD').inner_text()=='Outside radius'
-        page.get_by_role('button',name='Turn on AC',exact=True).click()
-        assert page.locator('#commandInput').input_value()=='Turn on the AC'
-        page.get_by_role('button',name='Send ↗').click()
+        page.locator('#voiceLanguage').select_option('kn')
+        page.locator('#voiceSuggestions').get_by_role('button',name='ಲೈಟ್ ಆನ್ ಮಾಡಿ',exact=True).click()
+        expect(page.locator('#voiceTranscript')).to_have_text('ಲೈಟ್ ಆನ್ ಮಾಡಿ')
+        expect(page.locator('#twinHeadlights')).to_have_text('On')
+        expect(page.locator('#voiceScore')).to_have_text('Exact')
+        page.locator('#voiceLanguage').select_option('en')
+        page.locator('#vehicle').get_by_role('button',name='Turn on AC',exact=True).click()
+        assert page.locator('#commandInput').input_value()=='Turn on AC'
         expect(page.locator("#voiceStatus")).to_have_text("Command recognized",timeout=10000)
         assert page.locator('#voiceScore').inner_text()=='85%'
         page.get_by_role('button',name='Disconnect',exact=True).click()
@@ -104,7 +127,11 @@ try:
         expect(page.locator('#warningDeck')).to_have_attribute('data-warning','inactive')
         expect(page.locator('#fusionState')).to_have_text('Unknown')
         expect(page.locator('#earValue')).to_have_text('—')
+        page.locator('#voiceLanguage').select_option('hi')
         page.get_by_role('button',name='● Record',exact=True).click()
+        expect(page.locator('#voiceTranscript')).to_have_text('लाइट बंद करो',timeout=25000)
+        expect(page.locator('#voiceLanguageResult')).to_have_text('Hindi · Selected')
+        expect(page.locator('#twinHeadlights')).to_have_text('Off')
         expect(page.locator("#voiceStatus")).to_have_text("Command recognized",timeout=25000)
         assert any(x[1]=='/audio' for x in seen)
         page.get_by_role('button',name='Disconnect',exact=True).click()
