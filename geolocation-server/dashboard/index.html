@@ -10,6 +10,7 @@
 <script defer src="/alert-policy.js"></script>
 <script defer src="/radar-3d.js"></script>
 <script defer src="/feature-lab.js"></script>
+<script defer src="/orientation-monitor.js"></script>
 <script defer src="/vehicle-mesh.js"></script>
 <script defer src="/digital-twin.js"></script>
 <script defer src="/session-analytics.js"></script>
@@ -68,6 +69,15 @@
           <div class="lab-graph"><div class="lab-graph-head"><strong>Facial feature trend</strong><span><i></i> EAR <i></i> MAR</span></div><canvas id="featureChart" aria-label="Eye and mouth aspect ratios over the last 30 seconds"></canvas><div class="lab-graph-foot"><span>Last 30 seconds</span><span>Ratios, not risk scores</span></div></div>
         </div>
         <p class="fine" id="featureHint">Enable monitoring to measure facial features locally. Missing evidence is unknown; sampling may miss rapid blinks.</p>
+        <div id="orientationPanel" class="orientation-panel" data-state="inactive">
+          <div class="orientation-header"><div><span class="panel-subtitle">Distraction research</span><h3>Calibrated head orientation</h3><p>Reference-relative head movement, not eye gaze or road attention.</p></div><div class="orientation-actions"><button type="button" class="primary" id="calibrateOrientation" disabled>Calibrate reference</button><button type="button" class="outline" id="resetOrientation" disabled>Reset reference</button></div></div>
+          <div class="orientation-grid">
+            <div class="orientation-evidence"><span id="orientationState" class="orientation-state">Inactive</span><p id="orientationReason">Start monitoring with facial analysis enabled.</p><div class="orientation-calibration"><div><span>Reference calibration</span><strong id="orientationProgressText">No reference</strong></div><div class="orientation-progress-track"><i id="orientationProgress"></i></div></div></div>
+            <div class="orientation-reading"><div class="orientation-reading-top"><span>Relative rotation</span><strong id="orientationAngle">—</strong></div><div class="orientation-gauge" id="orientationGaugeTrack" role="img" aria-label="No orientation measurement"><i id="orientationGauge"></i><b class="orientation-exit"></b><b class="orientation-enter"></b></div><div class="orientation-scale"><span>0°</span><span>15°</span><span>25°</span><span>60°+</span></div><p>Illustrative entry 25° · return 15° · sustained 2 s.</p></div>
+            <div class="orientation-stat"><span>Continuous deviation</span><strong id="orientationDuration">—</strong><span>Sustained episodes</span><strong id="orientationEpisodes">—</strong><small>This monitoring session</small></div>
+          </div>
+          <p class="fine orientation-footnote">Calibrate while stationary with one visible face. Missing, ambiguous or expired observations interrupt continuity. Visual research cue only; fatigue audio and proximity rules are unchanged.</p>
+        </div>
       </section>
       <section class="panel twin-panel" id="vehicle">
         <div class="panel-head"><div><h2>Vehicle digital twin</h2><p class="fine">Interactive concept vehicle · climate, media, lighting and doors.</p></div><span class="twin-mode"><i></i> Simulation only</span></div>
@@ -108,10 +118,10 @@
           <div><span>Mean inference</span><strong id="analyticsLatency">—</strong><small>Milliseconds · server time</small></div>
         </div>
         <div class="analytics-grid">
-          <div class="analytics-graph"><div class="analytics-graph-head"><div><strong>Session trend</strong><small id="analyticsBin">No data</small></div><label class="sr-only" for="analyticsMetric">Chart metric</label><select id="analyticsMetric"><option value="observations">Observations</option><option value="warnings">Warnings</option><option value="latency">Inference latency</option></select></div><canvas id="analyticsChart" aria-label="Session trend. Use the data table below for numerical values."></canvas><div id="analyticsLegend" class="analytics-legend"></div><p class="analytics-inspect" id="analyticsInspect">Select a bar or point to inspect its interval.</p></div>
-          <div class="analytics-details"><div><strong>Model observations</strong><p id="analyticsBreakdown">Start a stationary monitoring session.</p></div><div><strong>Fatigue &amp; audio</strong><p id="analyticsEvents">—</p><small>Chimes scheduled are not proof of audibility.</small></div><div><strong>Other modalities</strong><p id="analyticsOther">—</p><small>Responses and synthetic receipts during the session.</small></div></div>
+          <div class="analytics-graph"><div class="analytics-graph-head"><div><strong>Session trend</strong><small id="analyticsBin">No data</small></div><label class="sr-only" for="analyticsMetric">Chart metric</label><select id="analyticsMetric"><option value="observations">Observations</option><option value="warnings">Warnings</option><option value="latency">Inference latency</option><option value="orientation">Head orientation</option></select></div><canvas id="analyticsChart" aria-label="Session trend. Use the data table below for numerical values."></canvas><div id="analyticsLegend" class="analytics-legend"></div><p class="analytics-inspect" id="analyticsInspect">Select a bar or point to inspect its interval.</p></div>
+          <div class="analytics-details"><div><strong>Model observations</strong><p id="analyticsBreakdown">Start a stationary monitoring session.</p></div><div><strong>Fatigue &amp; audio</strong><p id="analyticsEvents">—</p><small>Chimes scheduled are not proof of audibility.</small></div><div><strong>Other modalities</strong><p id="analyticsOther">—</p><small>Responses and synthetic receipts during the session.</small></div><div><strong>Head orientation</strong><p id="analyticsOrientation">—</p><small>Calibrated measurements, separate from fatigue warnings.</small></div></div>
         </div>
-        <details id="analyticsTable" class="analytics-table"><summary>View chart data</summary><div class="analytics-table-scroll"><table><thead><tr><th>Elapsed</th><th>Awake</th><th>Drowsy</th><th>Unknown</th><th>Failed</th><th>Events</th><th>Episodes</th><th>Chimes</th><th>Mean ms</th></tr></thead><tbody id="analyticsRows"></tbody></table></div></details>
+        <details id="analyticsTable" class="analytics-table"><summary>View chart data</summary><div class="analytics-table-scroll"><table><thead><tr><th>Elapsed</th><th>Awake</th><th>Drowsy</th><th>Unknown</th><th>Failed</th><th>Events</th><th>Episodes</th><th>Chimes</th><th>Mean ms</th><th>Orientation reference</th><th>Orientation deviation</th><th>Orientation unknown</th><th>Orientation episodes</th></tr></thead><tbody id="analyticsRows"></tbody></table></div></details>
         <div class="analytics-footer"><div><p class="fine" id="analyticsNotice" role="status">Loading local history…</p><p class="fine">Only aggregated counts and timings. No media, transcripts or location data. Not a safety score.</p></div><div class="analytics-actions"><button id="analyticsSummary" class="outline" type="button" disabled>Summary CSV ↓</button><button id="analyticsTimeline" class="outline" type="button" disabled>Timeline CSV ↓</button></div></div>
       </section>
       <section class="panel activity-panel" id="activity">

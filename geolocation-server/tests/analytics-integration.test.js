@@ -67,11 +67,15 @@ test('panel supports live display, history save/reload, chart inspection and two
   const f=mount();await settled();
   const run=f.win.DriveSenseAnalyticsPanel.start();now=1000;
   run.observe({state:'drowsy',observation_stale:false,inference_time_ms:45},now);
-  run.warning(true,now);run.cycle(now);f.win.DriveSenseAnalyticsPanel.voice(true);f.interval();
+  run.warning(true,now);run.cycle(now);run.orientation('deviation',true,now);run.orientation('neutral',false,now);f.win.DriveSenseAnalyticsPanel.voice(true);f.interval();
   assert.equal(f.el('analyticsDrowsy').textContent,'100.0%');assert.equal(f.el('analyticsSave').disabled,true);
   now=2000;f.win.DriveSenseAnalyticsPanel.finish(run,'stopped');
   assert.equal(f.el('analyticsState').textContent,'Completed');assert.equal(f.el('analyticsSave').disabled,false);
   f.el('analyticsChart').handlers.click({clientX:200});assert.match(f.el('analyticsInspect').textContent,/1 drowsy/);
+  f.el('analyticsMetric').value='orientation';f.el('analyticsMetric').handlers.change();
+  f.el('analyticsChart').handlers.click({clientX:200});
+  assert.match(f.el('analyticsInspect').textContent,/1 deviation.*1 sustained episodes/);
+  assert.match(f.el('analyticsOrientation').textContent,/1 within reference.*1 deviation/);
   f.el('analyticsTable').open=true;f.el('analyticsTable').handlers.toggle();assert.equal(f.el('analyticsRows').children.length,1);
   f.el('analyticsSave').handlers.click();await settled();
   assert.equal(history.length,1);assert.equal(f.el('analyticsSave').disabled,true);
@@ -80,4 +84,11 @@ test('panel supports live display, history save/reload, chart inspection and two
   const next=mount();await settled();
   assert.equal(next.el('analyticsState').textContent,'Completed');assert.equal(next.el('analyticsDrowsy').textContent,'100.0%');
   next.el('analyticsDelete').handlers.click();await settled();assert.equal(history.length,0);
+  const {orientationAvailable,...legacy}=run.snapshot(now);
+  legacy.version=1;legacy.bins=legacy.bins.map(b=>Object.fromEntries(Object.entries(b).filter(([k])=>!k.startsWith('orientation'))));
+  history=[legacy];
+  const prior=mount();await settled();assert.match(prior.el('analyticsOrientation').textContent,/Not recorded/);
+  prior.el('analyticsMetric').value='orientation';prior.el('analyticsMetric').handlers.change();
+  prior.el('analyticsChart').handlers.click({clientX:200});
+  assert.equal(prior.el('analyticsInspect').textContent,'Orientation not recorded');
 });

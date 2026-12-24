@@ -4,8 +4,10 @@
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.DriveSenseAnalytics=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
-  const VERSION=1, MAX_SESSIONS=20, MAX_BINS=120, INITIAL_BIN_MS=30000;
-  const COUNTS=['awake','drowsy','unknown','failed','fatigueEvents','warningEpisodes','warningCycles','voiceAccepted','voiceRejected','syntheticReceipts','latencyCount'];
+  const VERSION=2, MAX_SESSIONS=20, MAX_BINS=120, INITIAL_BIN_MS=30000;
+  const LEGACY_COUNTS=['awake','drowsy','unknown','failed','fatigueEvents','warningEpisodes','warningCycles','voiceAccepted','voiceRejected','syntheticReceipts','latencyCount'];
+  const ORIENTATION_COUNTS=['orientationNeutral','orientationDeviation','orientationUnknown','orientationEpisodes'];
+  const COUNTS=[...LEGACY_COUNTS,...ORIENTATION_COUNTS];
   const VALUES=[...COUNTS,'latencySum','latencyMax'];
   const blank=()=>Object.fromEntries(VALUES.map(k=>[k,0]));
   const finite=(v)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
@@ -47,6 +49,13 @@
     cycle(now){if(this.active&&this.warningActive)this.advance(now).warningCycles++;}
     voice(accepted,now){if(this.active&&typeof accepted==='boolean')this.advance(now)[accepted?'voiceAccepted':'voiceRejected']++;}
     receipt(now){if(this.active)this.advance(now).syntheticReceipts++;}
+    orientation(sample,event,now){
+      if(!this.active||!['neutral','deviation','unknown'].includes(sample))return;
+      const b=this.advance(now);
+      const key={neutral:'orientationNeutral',deviation:'orientationDeviation',unknown:'orientationUnknown'}[sample];
+      b[key]++;
+      if(sample==='deviation'&&event===true)b.orientationEpisodes++;
+    }
     finish(now,reason='stopped'){
       if(this.active){this.advance(now);this.active=false;this.reason=reason;this.warningActive=false;}
       return this.snapshot(now);
@@ -54,28 +63,32 @@
     snapshot(now){
       if(this.active)this.advance(now);
       const bins=this.bins.map(b=>({...b}));
-      return {version:VERSION,id:this.id,startedAt:this.startedAt,elapsedMs:this.elapsed,binMs:this.binMs,reason:this.active?'live':this.reason,bins,totals:summarize(bins)};
+      return {version:VERSION,orientationAvailable:true,id:this.id,startedAt:this.startedAt,elapsedMs:this.elapsed,binMs:this.binMs,reason:this.active?'live':this.reason,bins,totals:summarize(bins)};
     }
   }
   // All persisted properties are reconstructed from a narrow numeric schema.
   // Totals are derived rather than trusted. No arbitrary strings/media/coordinates.
   function normalize(session){
-    if(!session||session.version!==VERSION||typeof session.id!=='string'||!/^[a-f0-9-]{36}$/i.test(session.id)||
+    if(!session||![1,VERSION].includes(session.version)||typeof session.id!=='string'||!/^[a-f0-9-]{36}$/i.test(session.id)||
       !Number.isSafeInteger(session.startedAt)||session.startedAt<0||session.startedAt>8640000000000000||
       !Number.isSafeInteger(session.elapsedMs)||session.elapsedMs<0||session.elapsedMs>31536000000||
       !['stopped','disconnected','error'].includes(session.reason)||
       !Number.isSafeInteger(session.binMs)||session.binMs<INITIAL_BIN_MS||!Number.isInteger(Math.log2(session.binMs/INITIAL_BIN_MS))||
       !Array.isArray(session.bins)||session.bins.length<1||session.bins.length>MAX_BINS||
       session.bins.length!==Math.floor(session.elapsedMs/session.binMs)+1)return null;
+    if(session.version===VERSION&&typeof session.orientationAvailable!=='boolean')return null;
+    const available=session.version===VERSION&&session.orientationAvailable;
     const bins=[];
-    for(const b of session.bins){
-      if(!b||COUNTS.some(k=>!Number.isSafeInteger(b[k])||b[k]<0||b[k]>1000000000)||
+    for(const raw of session.bins){
+      if(!raw||typeof raw!=='object')return null;
+      const b=session.version===1?{...raw,...Object.fromEntries(ORIENTATION_COUNTS.map(k=>[k,0]))}:raw;
+      if(COUNTS.some(k=>!Number.isSafeInteger(b[k])||b[k]<0||b[k]>1000000000)||
         !finite(b.latencySum)||!finite(b.latencyMax)||b.latencyCount>b.awake+b.drowsy+b.unknown||
-        b.fatigueEvents>b.drowsy||b.latencyMax>120000||b.latencySum>b.latencyCount*120000||
+        b.fatigueEvents>b.drowsy||b.orientationEpisodes>b.orientationDeviation||(!available&&ORIENTATION_COUNTS.some(k=>b[k]!==0))||b.latencyMax>120000||b.latencySum>b.latencyCount*120000||
         b.latencySum<b.latencyMax||(b.latencyCount===0&&(b.latencySum!==0||b.latencyMax!==0)))return null;
       bins.push(Object.fromEntries(VALUES.map(k=>[k,b[k]])));
     }
-    return {version:VERSION,id:session.id,startedAt:session.startedAt,elapsedMs:session.elapsedMs,binMs:session.binMs,reason:session.reason,bins,totals:summarize(bins)};
+    return {version:VERSION,orientationAvailable:available,id:session.id,startedAt:session.startedAt,elapsedMs:session.elapsedMs,binMs:session.binMs,reason:session.reason,bins,totals:summarize(bins)};
   }
   function normalizeHistory(value){
     if(!Array.isArray(value))return [];
@@ -95,14 +108,14 @@
   }
   function csv(rows){return rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';}
   const columns=[...COUNTS,'mean_inference_ms','max_inference_ms'];
-  const metrics=b=>[...COUNTS.map(k=>b[k]),mean(b)?.toFixed(2)??'',b.latencyCount?b.latencyMax.toFixed(2):''];
+  const metrics=(s,b)=>[...LEGACY_COUNTS.map(k=>b[k]),...ORIENTATION_COUNTS.map(k=>s.orientationAvailable?b[k]:''),mean(b)?.toFixed(2)??'',b.latencyCount?b.latencyMax.toFixed(2):''];
   function summaryCSV(s){
-    return csv([['schema_version','session_id','start_utc','elapsed_seconds','end_reason',...columns],
-      [s.version,s.id,new Date(s.startedAt).toISOString(),(s.elapsedMs/1000).toFixed(3),s.reason,...metrics(s.totals)]]);
+    return csv([['schema_version','session_id','start_utc','elapsed_seconds','end_reason','orientation_supported',...columns],
+      [s.version,s.id,new Date(s.startedAt).toISOString(),(s.elapsedMs/1000).toFixed(3),s.reason,s.orientationAvailable,...metrics(s,s.totals)]]);
   }
   function timelineCSV(s){
-    return csv([['schema_version','session_id','bin_start_seconds','bin_end_seconds',...columns],
-      ...s.bins.map((b,i)=>[s.version,s.id,(i*s.binMs/1000).toFixed(3),(Math.min((i+1)*s.binMs,s.elapsedMs)/1000).toFixed(3),...metrics(b)])]);
+    return csv([['schema_version','session_id','bin_start_seconds','bin_end_seconds','orientation_supported',...columns],
+      ...s.bins.map((b,i)=>[s.version,s.id,(i*s.binMs/1000).toFixed(3),(Math.min((i+1)*s.binMs,s.elapsedMs)/1000).toFixed(3),s.orientationAvailable,...metrics(s,b)])]);
   }
   return {VERSION,MAX_SESSIONS,MAX_BINS,INITIAL_BIN_MS,Session,normalize,normalizeHistory,addSaved,samples,mean,summaryCSV,timelineCSV,csvCell};
 });

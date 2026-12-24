@@ -10,6 +10,7 @@ preview_dir=tempfile.mkdtemp(prefix='drivesense-preview-')
 seen=[]
 feature_frames=set()
 paired_frames=[]
+feature_pose=[1,2,3]
 session=str(uuid.uuid4())
 class Stub(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -32,7 +33,7 @@ class Stub(BaseHTTPRequestHandler):
         if self.path=='/observe':
             with Image.open(io.BytesIO(data)) as image:w,h=image.size
             feature_frames.add(hashlib.sha256(data).hexdigest())
-            self.send_json({'ok':True,'face_count':1,'image_shape':{'width':w,'height':h},'features':{'ear':.12,'mar':.55,'face_box':[100,40,400,min(h,300)],'pose':[1,2,3]}})
+            self.send_json({'ok':True,'face_count':1,'image_shape':{'width':w,'height':h},'features':{'ear':.12,'mar':.55,'face_box':[100,40,400,min(h,300)],'pose':feature_pose}})
         elif self.path=='/monitor/sessions':
             assert json.loads(data)['drowsy_class_ids']==[1]
             self.send_json({'session_id':session})
@@ -124,6 +125,15 @@ try:
         expect(page.locator('#analyticsWarnings')).to_have_text('1')
         expect(page.locator('#analyticsDrowsy')).to_have_text('100.0%')
         assert page.locator('#analyticsSave').is_disabled()
+        page.locator('#calibrateOrientation').click()
+        expect(page.locator('#orientationState')).to_have_text('Within reference',timeout=18000)
+        feature_pose[:]=[1,42,3]
+        expect(page.locator('#orientationState')).to_have_text('Sustained deviation',timeout=12000)
+        expect(page.locator('#orientationEpisodes')).to_have_text('1')
+        expect(page.locator('#analyticsOrientation')).to_contain_text('1 sustained episodes')
+        feature_pose[:]=[1,2,3]
+        expect(page.locator('#orientationState')).to_have_text('Within reference')
+        page.locator('#orientationPanel').screenshot(path=str(Path(preview_dir)/'orientation.png'))
         page.screenshot(path=str(Path(preview_dir)/'active.png'),full_page=True)
         page.get_by_role('button',name='■ Stop',exact=True).click()
         expect(page.locator("#startCamera")).to_be_enabled(timeout=15000)
@@ -133,7 +143,7 @@ try:
         expect(page.locator('#earValue')).to_have_text('—')
         expect(page.locator('#analyticsState')).to_have_text('Completed')
         expect(page.locator('#analyticsSave')).to_be_enabled()
-        page.locator('#analyticsMetric').select_option('warnings')
+        page.locator('#analyticsMetric').select_option('orientation')
         page.locator('#analyticsTable summary').click()
         assert page.locator('#analyticsRows tr').count()>=1
         page.locator('#analyticsTable summary').click()
@@ -144,7 +154,7 @@ try:
             with page.expect_download() as artifact:
                 page.locator(control).click()
             assert artifact.value.suggested_filename.endswith(suffix)
-            assert 'session_id' in Path(artifact.value.path()).read_text(encoding='utf-8')
+            assert 'orientationEpisodes' in Path(artifact.value.path()).read_text(encoding='utf-8')
         page.locator('#analytics').screenshot(path=str(Path(preview_dir)/'analytics.png'))
         page.locator('#voiceLanguage').select_option('hi')
         page.get_by_role('button',name='● Record',exact=True).click()

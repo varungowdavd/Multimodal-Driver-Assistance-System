@@ -21,3 +21,14 @@ test('corrupt history is reported rather than silently treating it as empty',t=>
   const dir=fixture(t);fs.writeFileSync(path.join(dir,'analytics-v1.json'),'invalid json');
   assert.throws(()=>createAnalyticsStore(dir).load());
 });
+test('desktop store reads Phase 11 history without overwriting the original file until explicit save',t=>{
+  const dir=fixture(t),store=createAnalyticsStore(dir);
+  const s=new Session(randomUUID(),Date.now(),0);s.observe({state:'awake',observation_stale:false,inference_time_ms:45},100);
+  const {orientationAvailable,...legacy}=s.finish(200);
+  legacy.version=1;const strip=o=>Object.fromEntries(Object.entries(o).filter(([k])=>!k.startsWith('orientation')));
+  legacy.bins=legacy.bins.map(strip);legacy.totals=strip(legacy.totals);
+  const filename=path.join(dir,'analytics-v1.json');const original=JSON.stringify([legacy]);fs.writeFileSync(filename,original);
+  const loaded=store.load();assert.equal(loaded[0].orientationAvailable,false);assert.equal(loaded[0].totals.awake,1);
+  assert.equal(fs.readFileSync(filename,'utf8'),original);
+  store.save(loaded);assert.deepEqual(store.load(),loaded);
+});

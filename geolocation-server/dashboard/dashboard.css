@@ -156,3 +156,40 @@
 #analyticsChart{cursor:crosshair}
 .analytics-inspect{margin-top:9px;border-top:1px solid #edf1f4;padding-top:8px;font-size:11px;color:#627d88;min-height:24px}
 @media(min-width:851px) and (max-width:1250px){.app-header nav{gap:10px;min-width:0;overflow:auto}.app-header nav a{white-space:nowrap}}
+
+/* Reference-relative orientation lab, visually distinct from fatigue alerts */
+.orientation-panel{margin-top:17px;padding:17px;border:1px solid #dbe4ef;border-radius:12px;background:#f7f9fc}
+.orientation-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:13px;flex-wrap:wrap}
+.orientation-header h3{margin:3px 0;font-size:17px;letter-spacing:-.35px;color:#243c5e}
+.orientation-header p{font-size:12px;color:#65788f}
+.orientation-actions{display:flex;gap:7px;flex-wrap:wrap}
+.orientation-actions .primary{background:#4b60a2}
+.orientation-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1.25fr) minmax(135px,.65fr);gap:10px}
+.orientation-evidence,.orientation-reading,.orientation-stat{padding:13px;border-radius:10px;border:1px solid #dce5f0;background:white;min-width:0}
+.orientation-state{display:inline-block;font-size:13px;font-weight:750;color:#586e8b;background:#eaf0f8;border-radius:6px;padding:5px 9px}
+.orientation-panel[data-state="neutral"] .orientation-state{background:#e1f5ee;color:#207b65}
+.orientation-panel[data-state="deviation"] .orientation-state{background:#fff1d7;color:#996621}
+.orientation-panel[data-state="sustained"] .orientation-state{background:#fce5d8;color:#a94f27}
+.orientation-panel[data-state="unknown"] .orientation-state{background:#e5e9ef;color:#53647b}
+.orientation-panel[data-state="calibrating"] .orientation-state{background:#e7eafd;color:#4b60a2}
+.orientation-evidence p{font-size:12px;color:#566d88;min-height:36px;margin:9px 0}
+.orientation-calibration>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:#6e819a}
+.orientation-calibration strong{color:#4b60a2;font-size:11px}
+.orientation-progress-track{height:6px;background:#e6ecf5;border-radius:10px;overflow:hidden;margin-top:7px}
+#orientationProgress{display:block;width:0;height:100%;border-radius:inherit;background:#7187c9;transition:width .18s linear}
+.orientation-reading-top{display:flex;justify-content:space-between;align-items:center;color:#677d96;font-size:12px;gap:5px}
+.orientation-reading-top strong{font-size:26px;color:#284a72;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.orientation-gauge{position:relative;margin-top:15px;height:12px;border-radius:6px;background:linear-gradient(90deg,#e2f3ed 0 25%,#f9efd9 25% 41.666%,#fce5d8 41.666%);overflow:hidden}
+#orientationGauge{height:100%;width:0;display:block;background:#627cb6aa;border-radius:6px;transition:width .18s linear}
+.orientation-gauge b{position:absolute;top:0;height:100%;width:2px;background:#7b879b;z-index:1}
+.orientation-exit{left:25%}.orientation-enter{left:41.666%}
+.orientation-scale{position:relative;height:20px;margin-top:4px;color:#8390a1;font-size:10px}
+.orientation-scale span{position:absolute}.orientation-scale span:nth-child(2){left:25%;transform:translateX(-50%)}.orientation-scale span:nth-child(3){left:41.666%;transform:translateX(-50%)}.orientation-scale span:last-child{right:0}
+.orientation-reading p{font-size:11px;color:#6e819a}
+.orientation-stat{display:flex;flex-direction:column;justify-content:center;gap:4px}
+.orientation-stat span,.orientation-stat small{font-size:11px;color:#6e819a}
+.orientation-stat strong{font-size:22px;line-height:1.15;margin:2px 0 7px;color:#284a72;font-variant-numeric:tabular-nums}
+.orientation-footnote{margin-top:10px}
+@media(max-width:1050px){.orientation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.orientation-stat{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}.orientation-stat span:nth-of-type(2){grid-column:2;grid-row:1}.orientation-stat strong:nth-of-type(1){grid-column:1;grid-row:2}.orientation-stat strong:nth-of-type(2){grid-column:2;grid-row:2}.orientation-stat small{grid-column:1/-1}}
+@media(max-width:600px){.orientation-grid{grid-template-columns:1fr}.orientation-panel{padding:12px}.orientation-actions{width:100%}.orientation-actions button{flex:1}.orientation-stat{grid-column:auto}}
+@media(prefers-reduced-motion:reduce){#orientationGauge,#orientationProgress{transition:none}}

@@ -91,7 +91,7 @@ function resetCameraUI() {
   const overlay = $('overlay'); overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height); overlay.hidden = true;
   $('cameraPlaceholder').hidden = false; set('cameraBadge','OFFLINE'); set('frameLabel','No frames');
   cameraState('inactive','Camera is off'); set('summaryLatency','—'); lastObservationAt = 0;
-  alertPolicy.reset();updateWarning();clearLabUI('Monitoring stopped.');
+  alertPolicy.reset();updateWarning();clearLabUI('Monitoring stopped.');showOrientation(null,false);
 }
 async function cleanupCamera(run, message) {
   if (!run || run.closed) return;
@@ -137,7 +137,7 @@ async function startCamera() {
     run.analytics=window.DriveSenseAnalyticsPanel.start();
     warningCycles=0;set('warningCount',0);
     log('Camera started','Local temporal monitoring session opened.');
-    run.lab=newLab();run.labPromise=featureLoop(run);
+    run.lab=newLab();showOrientation(run.lab.orientation.snapshot(),$('featureEnabled').checked);run.labPromise=featureLoop(run);
     await monitorLoop(run);
   } catch (error) {
     if (!run.closed) {
@@ -150,7 +150,32 @@ function jpeg(canvas) { return new Promise((resolve,reject) => canvas.toBlob(blo
 // One consented video feed, sampled independently of the existing YOLO loop.
 // Both paths reuse exactly the same JPEG whenever a fresh landmark frame is available.
 const F=DriveSenseFeatures;
-function newLab(){return {tracker:new F.Tracker(),latest:null,pair:null,history:[],epoch:0,lastUsed:-Infinity,lastSample:null};}
+const O=DriveSenseOrientation;
+function newLab(){return {orientation:new O.Monitor(),tracker:new F.Tracker(),latest:null,pair:null,history:[],epoch:0,lastUsed:-Infinity,lastSample:null};}
+function showOrientation(view,enabled){
+  const labels={idle:'Reference required',calibrating:'Calibrating',neutral:'Within reference',deviation:'Deviation candidate',sustained:'Sustained deviation',unknown:'Unknown'};
+  const state=enabled?(view?.state||'idle'):'inactive';
+  $('orientationPanel').dataset.state=state;
+  set('orientationState',enabled?labels[state]:'Inactive');
+  set('orientationReason',enabled?(view?.reason||'Calibrate to begin.'):'Start monitoring with facial analysis enabled.');
+  set('orientationAngle',enabled&&Number.isFinite(view?.angle)?view.angle.toFixed(1)+'°':'—');
+  set('orientationDuration',enabled&&view&&['deviation','sustained'].includes(view.state)?(view.durationMs/1000).toFixed(1)+' s':'—');
+  set('orientationEpisodes',view?view.episodes:'—');
+  $('orientationGauge').style.width=enabled&&Number.isFinite(view?.angle)?Math.min(100,view.angle/60*100)+'%':'0%';
+  $('orientationGaugeTrack').setAttribute('aria-label',enabled&&Number.isFinite(view?.angle)?'Relative rotation '+view.angle.toFixed(1)+' degrees':'No orientation measurement');
+  $('orientationProgress').style.width=enabled&&view?Math.round(view.progress*100)+'%':'0%';
+  set('orientationProgressText',enabled&&view?.hasReference?'Reference ready':enabled&&view?.calibrating?Math.round(view.progress*100)+'% calibrated':'No reference');
+  $('calibrateOrientation').disabled=!enabled||!!view?.calibrating;
+  $('resetOrientation').disabled=!enabled||!(view?.hasReference||view?.calibrating);
+}
+$('calibrateOrientation').addEventListener('click',()=>{
+  const monitor=cameraRun?.lab?.orientation;
+  if(monitor&&$('featureEnabled').checked&&!cameraRun.closed){monitor.begin(performance.now());showOrientation(monitor.snapshot(),true);}
+});
+$('resetOrientation').addEventListener('click',()=>{
+  const monitor=cameraRun?.lab?.orientation;
+  if(monitor&&$('featureEnabled').checked&&!cameraRun.closed){monitor.reset();showOrientation(monitor.snapshot(),true);}
+});
 function textMetric(id,value,digits=2){set(id,Number.isFinite(value)?value.toFixed(digits):'—');}
 function showPair(value){
   const labels={unknown:'Unknown',aligned_open:'Aligned open',aligned_closure:'Aligned closure',mixed:'Mixed evidence'};
@@ -189,6 +214,7 @@ function clearLabUI(reason){
 function resetLab(run,reason){
   if(!run?.lab)return;
   const lab=run.lab;lab.epoch++;lab.tracker=new F.Tracker();lab.latest=null;lab.pair=null;lab.history=[];lab.lastSample=null;
+  lab.orientation.reset(reason);showOrientation(lab.orientation.snapshot(),$('featureEnabled').checked);
   clearLabUI(reason);
 }
 function showFeatures(lab,metrics,time,reason){
@@ -234,12 +260,16 @@ async function featureLoop(run){
       lab.latest=null;lab.pair=null;showPair({state:'unknown',reason});
     }
     showFeatures(lab,metrics,time,reason);
+    const orientation=lab.orientation.observe(time,performance.now(),metrics?.pose??null);
+    run.analytics?.orientation(orientation.sample,orientation.event,performance.now());
+    if(orientation.event)log('Head-orientation deviation','Sustained reference-pose deviation observed. Experimental orientation evidence only.','warn');
+    showOrientation(orientation.view,true);
     await wait(Math.max(50,(metrics?200:500)-(performance.now()-time)));
   }
 }
 $('featureEnabled').addEventListener('change',()=>{
   if(cameraRun?.lab)resetLab(cameraRun,$('featureEnabled').checked?'Waiting for facial observations.':'Facial analysis disabled.');
-  else clearLabUI($('featureEnabled').checked?'Start monitoring to collect features.':'Facial analysis disabled.');
+  else {clearLabUI($('featureEnabled').checked?'Start monitoring to collect features.':'Facial analysis disabled.');showOrientation(null,false);}
 });
 function reusablePair(run){
   const lab=run.lab,p=lab?.latest;
@@ -249,6 +279,7 @@ function reusablePair(run){
 setInterval(()=>{
   const lab=cameraRun?.lab;if(!lab)return;
   const now=performance.now();
+  if($('featureEnabled').checked)showOrientation(lab.orientation.tick(now),true);
   if(lab.pair&&(now-lab.pair.time>F.MAX_PAIR_AGE||lab.pair.version!==lab.tracker.version||lab.pair.epoch!==lab.epoch)){
     lab.pair=null;showPair({state:'unknown',reason:'Paired evidence expired or continuity was lost.'});
   }
