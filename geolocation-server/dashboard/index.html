@@ -10,13 +10,14 @@
 <script defer src="/alert-policy.js"></script>
 <script defer src="/radar-3d.js"></script>
 <script defer src="/feature-lab.js"></script>
+<script defer src="/digital-twin.js"></script>
 <script defer src="/dashboard.js"></script>
 </head>
 <body>
 <div class="app-shell">
   <header class="app-header">
     <a class="brand" href="#overview"><span class="brand-emblem" aria-hidden="true"><i></i><i></i><i></i></span><span>Drive<span class="blue">Sense</span><small>LOCAL RESEARCH COCKPIT</small></span></a>
-    <nav aria-label="Cockpit navigation"><a href="#overview">Overview</a><a href="#monitor">Vision</a><a href="#proximity">Proximity</a><a href="#features">Fusion</a><a href="#voice">Voice</a><a href="#activity">Activity</a></nav>
+    <nav aria-label="Cockpit navigation"><a href="#overview">Overview</a><a href="#monitor">Vision</a><a href="#proximity">Proximity</a><a href="#features">Fusion</a><a href="#vehicle">Vehicle</a><a href="#voice">Voice</a><a href="#activity">Activity</a></nav>
     <div class="header-actions"><div class="research-pill"><span></span> Stationary demo</div><button id="refresh" class="icon-button" type="button" aria-label="Refresh services" title="Refresh services">↻</button></div>
   </header>
   <main id="overview">
@@ -65,12 +66,32 @@
         </div>
         <p class="fine" id="featureHint">Enable monitoring to measure facial features locally. Missing evidence is unknown; sampling may miss rapid blinks.</p>
       </section>
+      <section class="panel twin-panel" id="vehicle">
+        <div class="panel-head"><div><h2>Vehicle digital twin</h2><p class="fine">Interact with the virtual vehicle or send a voice command.</p></div><span class="twin-mode"><i></i> Simulation only</span></div>
+        <div class="twin-layout">
+          <div class="twin-scene">
+            <canvas id="twinCanvas" aria-label="Interactive three-dimensional virtual car with animated doors and cabin cutaway"></canvas>
+            <div class="twin-top"><div><small>DRIVESENSE / VEHICLE</small><strong>Virtual cockpit</strong></div><button type="button" id="twinCabin" aria-pressed="false">Cabin cutaway</button></div>
+            <div class="twin-bottom"><span>Drag to inspect</span><div><button type="button" id="twinRotateLeft" aria-label="Rotate vehicle left">←</button><button type="button" id="twinRotateRight" aria-label="Rotate vehicle right">→</button><button type="button" id="twinOrbit" aria-pressed="false">Orbit</button><button type="button" id="twinResetView">Reset view</button></div></div>
+          </div>
+          <div class="twin-console">
+            <div class="twin-console-heading"><h3>Cabin controls</h3><button type="button" data-twin-action="reset">Reset states</button></div>
+            <div class="twin-metric"><div><small>Climate</small><strong id="twinClimate">Off</strong></div><button type="button" data-twin-action="ac" aria-pressed="false">AC</button></div>
+            <div class="twin-metric"><div><small>Media</small><strong id="twinMedia">Paused</strong></div><button type="button" data-twin-action="playing" aria-pressed="false">Play / pause</button></div>
+            <div class="twin-metric"><div><small>Media volume</small><strong id="twinVolume">50%</strong></div><div class="twin-button-pair"><button type="button" data-twin-action="volume_down" aria-label="Decrease simulated media volume">−</button><button type="button" data-twin-action="volume_up" aria-label="Increase simulated media volume">+</button></div></div>
+            <div class="twin-metric"><div><small>Headlights</small><strong id="twinHeadlights">Off</strong></div><button type="button" data-twin-action="lights" aria-pressed="false">Lights</button></div>
+            <div class="twin-metric"><div><small>Doors</small><strong id="twinDoors">Closed</strong></div><div class="twin-button-pair"><button type="button" data-twin-action="left" aria-pressed="false">Left</button><button type="button" data-twin-action="right" aria-pressed="false">Right</button></div></div>
+            <div class="twin-last" id="twinLastAction" role="status">Ready · simulated vehicle</div>
+          </div>
+        </div>
+        <div class="twin-commands"><div><strong>Try with the intent classifier</strong><p class="fine">Recognized commands update the twin. Media is silent; no physical vehicle is connected.</p></div><div class="twin-command-list"><button type="button" data-twin-command="Turn on AC">Turn on AC</button><button type="button" data-twin-command="Play music">Play music</button><button type="button" data-twin-command="Increase the volume">Volume up</button><button type="button" data-twin-command="Turn off AC">Turn off AC</button><button type="button" data-twin-command="Pause music">Pause music</button><button type="button" data-twin-command="Decrease the volume">Volume down</button></div></div>
+      </section>
       <section class="panel voice-panel" id="voice">
         <div class="panel-head"><div><span class="panel-subtitle">Speech &amp; intent</span><h2>Voice commands</h2></div><span class="status" id="voiceHealth" data-state="pending">Checking</span></div>
         <div class="voice-stage" id="voiceStage"><div class="voice-orb"><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div><strong id="voiceStatus">Ready to listen</strong><p id="voiceHint" role="status">Record a five-second command or type below.</p></div><button class="primary voice-record" id="recordVoice" type="button">● Record</button></div>
         <form id="commandForm" class="command-form"><label class="sr-only" for="commandInput">Text command</label><input maxlength="500" id="commandInput" placeholder="Try: Turn on the AC" autocomplete="off" required><button class="primary" id="sendCommand" type="submit">Send ↗</button></form>
         <div class="suggestions"><button type="button" data-command="Turn on the AC">Turn on AC</button><button type="button" data-command="Increase the volume">Volume up</button><button type="button" data-command="Pause music">Pause music</button></div>
-        <div class="voice-result" aria-live="polite"><div><span class="panel-subtitle">Latest result</span><strong id="voiceTranscript">No command yet</strong><p id="voiceResponse">Voice actions are display-only.</p></div><div class="confidence"><span id="voiceAccepted">—</span><strong id="voiceScore">—</strong><small id="voiceLatency">— ms</small></div></div>
+        <div class="voice-result" aria-live="polite"><div><span class="panel-subtitle">Latest result</span><strong id="voiceTranscript">No command yet</strong><p id="voiceResponse">Accepted supported commands update only the simulated vehicle.</p></div><div class="confidence"><span id="voiceAccepted">—</span><strong id="voiceScore">—</strong><small id="voiceLatency">— ms</small></div></div>
       </section>
       <section class="panel activity-panel" id="activity">
         <div class="panel-head"><div><span class="panel-subtitle">Session telemetry</span><h2>Event timeline</h2></div><div class="log-actions"><button id="downloadLog" class="outline small" type="button">Export CSV</button><button id="clearEvents" class="outline small" type="button">Clear log</button></div></div>

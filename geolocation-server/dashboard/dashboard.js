@@ -373,12 +373,13 @@ $('muteSound').addEventListener('click',async()=>{
 $('soundVolume').addEventListener('input',()=>{updateGain();if(Number($('soundVolume').value)===0)stopSound();updateWarning();});
 setInterval(updateWarning,200);
 
-// Voice commands use the existing text and WAV endpoints. No actual command
-// execution. AudioWorklet delivers mono PCM; stop the microphone before POST.
+// Voice commands use the existing text and WAV endpoints. Simulated state only.
+const digitalTwin = window.DriveSenseTwin.mount(document,window);
+// No actual command execution. AudioWorklet delivers mono PCM; stop the microphone before POST.
 let voiceBusy=false, micRun=null;
 function voiceControls(busy, recording=false) {
   voiceBusy=busy; $('sendCommand').disabled=busy; $('commandInput').disabled=busy;
-  document.querySelectorAll('[data-command]').forEach(el=>el.disabled=busy);
+  document.querySelectorAll('[data-command],[data-twin-command]').forEach(el=>el.disabled=busy);
   $('recordVoice').disabled=busy&&!recording; set('recordVoice',recording?'■ Cancel':'● Record');
   $('voiceStage').classList.toggle('recording',recording);
 }
@@ -389,7 +390,9 @@ function renderVoice(result) {
   set('voiceScore',Number.isFinite(result.score)?Math.round(result.score*100)+'%':'—');
   set('voiceLatency',Number.isFinite(result.processing_ms)?Math.round(result.processing_ms)+' ms':'— ms');
   set('voiceStatus',result.accepted?'Command recognized':'Command rejected');
-  set('voiceHint','Display only · No vehicle action executed.');
+  const simulation=digitalTwin?.applyVoice(result);
+  set('voiceHint',simulation?.handled?'Simulation · '+simulation.description:'No simulated action applied. No vehicle action executed.');
+  if(simulation?.changed)log('Digital twin updated',simulation.description);
   log(result.accepted?'Voice command recognized':'Voice command rejected',result.accepted?String(result.intent).replaceAll('_',' '):'No supported intent accepted',result.accepted?'':'warn');
 }
 function voiceError(error) {
@@ -404,6 +407,10 @@ async function submitText(text) {
 $('commandForm').addEventListener('submit',e=>{e.preventDefault();submitText($('commandInput').value);});
 document.querySelectorAll('[data-command]').forEach(b=>b.addEventListener('click',()=>{
   $('commandInput').value=b.dataset.command; $('commandInput').focus();
+}));
+document.querySelectorAll('[data-twin-command]').forEach(b=>b.addEventListener('click',()=>{
+  $('commandInput').value=b.dataset.twinCommand;
+  submitText(b.dataset.twinCommand);
 }));
 function wavBlob(samples, rate) {
   const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b);

@@ -12,7 +12,8 @@
     "test": "node --test tests/geo-core.test.js",
     "demo:test": "node demo-test-client.js",
     "dashboard": "node dashboard-server.js",
-    "test:dashboard": "node --test tests/dashboard.test.js tests/alert-policy.test.js tests/feature-lab.test.js tests/feature-lab-integration.test.js"
+    "test:dashboard": "node --test tests/dashboard.test.js tests/alert-policy.test.js tests/feature-lab.test.js tests/feature-lab-integration.test.js tests/digital-twin.test.js",
+    "test:twin": "node --test tests/digital-twin.test.js"
   },
   "dependencies": {
     "dotenv": "^16.3.1",

@@ -38,3 +38,36 @@
 #featureChart{display:block;width:100%;height:175px;margin:8px 0}
 @media(max-width:1000px){.lab-layout{grid-template-columns:1fr}.lab-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:550px){.lab-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.fusion-result{grid-template-columns:1fr}.fusion-result small{grid-column:1}.lab-controls{gap:8px}.lab-pose{align-items:flex-start}}
+
+/* Digital twin: local, low-power 3D vehicle studio */
+.twin-panel{grid-column:1/-1;min-width:0}
+.twin-mode{display:flex;align-items:center;gap:7px;font-size:11px;color:#16756d;border:1px solid #bce3df;background:#eaf8f5;padding:7px 11px;border-radius:100px;font-weight:650;white-space:nowrap}
+.twin-mode i{height:7px;width:7px;background:#218c80;border-radius:50%}
+.twin-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(242px,.85fr);gap:14px;align-items:stretch}
+.twin-scene{position:relative;min-height:360px;border-radius:13px;overflow:hidden;background:radial-gradient(ellipse at 48% 45%,#294c57 0%,#162d38 43%,#101c29 85%);isolation:isolate;color:#e5f0f2}
+#twinCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#twinCanvas:active{cursor:grabbing}
+.twin-top,.twin-bottom{position:absolute;left:15px;right:15px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.twin-top{top:14px}.twin-bottom{bottom:13px}
+.twin-top small{display:block;color:#a4c3c7;letter-spacing:1.45px;font-size:9px;font-weight:700}
+.twin-top strong{display:block;font-size:18px;letter-spacing:-.5px;margin-top:4px}
+.twin-bottom>span{font-size:11px;color:#b3cccf}
+.twin-bottom>div{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.twin-scene button{pointer-events:auto;background:#182f3bd9;border:1px solid #81a4ac65;color:#e4f5f4;padding:8px 10px;border-radius:7px;min-height:34px;font-size:12px}
+.twin-scene button[aria-pressed=true]{color:#0a282d;background:#9de2db;border-color:#9de2db}
+.twin-console{border:1px solid #dce6e6;border-radius:12px;background:#f6faf9;padding:13px 15px;min-width:0;display:flex;flex-direction:column}
+.twin-console-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.twin-console-heading h3{font-size:14px;margin:0;color:#23424a}.twin-console-heading button{background:none;color:#607b80;font-size:11px;padding:5px}
+.twin-metric{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:53px;border-bottom:1px solid #e1eae8;padding:6px 0}
+.twin-metric>div:first-child{min-width:0}.twin-metric small{display:block;font-size:10px;color:#627985;text-transform:uppercase;letter-spacing:.65px;font-weight:650}
+.twin-metric strong{display:block;font-size:15px;color:#254048;margin-top:4px}
+.twin-metric button,.twin-command-list button{color:#23676b;background:#fff;border:1px solid #c4dbd8;border-radius:8px;padding:8px 12px;min-height:36px}
+.twin-metric button[aria-pressed=true]{background:#176f70;color:white;border-color:#176f70}
+.twin-button-pair{display:flex;gap:6px}.twin-button-pair button{min-width:36px}
+.twin-last{font-size:12px;background:#e2f0ed;color:#245f60;border-radius:7px;padding:10px 11px;margin-top:auto;overflow-wrap:anywhere}
+.twin-commands{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-top:14px;flex-wrap:wrap}
+.twin-commands strong{font-size:13px}.twin-commands p{margin-top:4px}
+.twin-command-list{display:flex;flex-wrap:wrap;gap:6px}
+.twin-command-list button{font-size:12px;padding:7px 10px}
+@media(max-width:850px){.twin-layout{grid-template-columns:1fr}.twin-scene{min-height:340px}.twin-console{min-width:0}.twin-last{margin-top:12px}}
+@media(max-width:480px){.twin-scene{min-height:300px}.twin-top,.twin-bottom{left:9px;right:9px}.twin-bottom>span{display:none}.twin-bottom{justify-content:flex-end}.twin-scene button{padding:7px 8px}.twin-top strong{font-size:15px}.twin-mode{padding:6px;font-size:10px}}
