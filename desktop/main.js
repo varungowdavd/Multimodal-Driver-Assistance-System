@@ -1,7 +1,8 @@
 'use strict';
-const {app,BrowserWindow,Menu,dialog,session}=require('electron');
+const {app,BrowserWindow,Menu,dialog,session,ipcMain}=require('electron');
 const path=require('node:path');
 const {createLauncher}=require('./launcher');
+const {createAnalyticsStore}=require('./analytics-store');
 
 const root=path.resolve(__dirname,'..');
 let windowRef, gateway, launcher, closing=false;
@@ -42,8 +43,16 @@ else {
           if(result.response===0){missing.forEach(t=>allowedMedia.add(t));callback(true);}else callback(false);
         }catch{callback(false);}
       });
+      const history=createAnalyticsStore(path.join(app.getPath('userData'),'research'));
+      function assertAnalyticsSender(event){
+        const frame=event.senderFrame;
+        if(!windowRef||event.sender!==windowRef.webContents||!frame||
+           frame!==windowRef.webContents.mainFrame||!belongs(frame.url))throw new Error('Unauthorized history request.');
+      }
+      ipcMain.handle('analytics:load',event=>{assertAnalyticsSender(event);return history.load();});
+      ipcMain.handle('analytics:save',(event,value)=>{assertAnalyticsSender(event);history.save(value);return true;});
       windowRef=new BrowserWindow({title:'DriveSense — Research cockpit',width:1440,height:960,minWidth:940,minHeight:650,
-        backgroundColor:'#f0f3f7',autoHideMenuBar:true,webPreferences:{partition:'drivesense-local',nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false}});
+        backgroundColor:'#f0f3f7',autoHideMenuBar:true,webPreferences:{partition:'drivesense-local',preload:path.join(__dirname,'analytics-preload.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false}});
       windowRef.webContents.setWindowOpenHandler(()=>({action:'deny'}));
       windowRef.webContents.on('will-navigate',(event,url)=>{if(!belongs(url))event.preventDefault();});
       windowRef.webContents.on('will-attach-webview',event=>event.preventDefault());

@@ -53,7 +53,8 @@ flowchart LR
 7. **Desktop feature integration:** [Phase 8](PHASE8.md) adds facial features and paired evidence without changing the baseline warning policy. Automated integration checks passed with mocked inference; Windows visual and real-model validation remain pending.
 8. **Vehicle digital twin:** [Phase 9](PHASE9.md) introduces an interactive, procedurally rendered 3D vehicle with simulated AC, silent media, independent media volume, voice-controlled doors and headlights, and existing voice-intent integration. No real vehicle actuation.
 9. **Multilingual voice intelligence:** [Phase 10](PHASE10.md) adds selectable English, Kannada and Hindi original-language Whisper transcription, native-script and Romanized command aliases, localized text responses, and a local command catalog for the 14 simulated vehicle actions. Real microphone accuracy on the target laptop still requires validation.
-10. **Validation:** cross-module tests, data/model provenance, measured latency and confusion matrices on a properly documented dataset. Review privacy and security before any hosted deployment.
+10. **Driver safety analytics:** [Phase 11](PHASE11.md) adds live aggregate session measurements, three interactive charts, opt-in local session history, and summary/timeline CSV export. Counts describe experimental observations, not actual safety or fatigue duration.
+11. **Validation:** cross-module tests, data/model provenance, measured latency and confusion matrices on a properly documented dataset. Review privacy and security before any hosted deployment.
 
 ## Development constraints
 

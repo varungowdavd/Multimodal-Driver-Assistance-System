@@ -96,6 +96,7 @@ function resetCameraUI() {
 async function cleanupCamera(run, message) {
   if (!run || run.closed) return;
   run.closed = true; cameraClosing = true; stopTracks(run.stream);
+  window.DriveSenseAnalyticsPanel.finish(run.analytics,message==='Camera disconnected.'?'disconnected':message?'error':'stopped');
   if (cameraRun === run) { cameraRun = null; resetCameraUI(); }
   $('startCamera').disabled = true; $('stopCamera').disabled = true;
   set('cameraHint',message || 'Stopping camera session…');
@@ -133,6 +134,8 @@ async function startCamera() {
     await run.pending; if (run.closed) return;
     $('overlay').hidden = false; set('cameraBadge','LIVE'); cameraState('unknown','Waiting for model evidence');
     set('cameraHint','Camera active. Model observations are experimental; use only at rest.');
+    run.analytics=window.DriveSenseAnalyticsPanel.start();
+    warningCycles=0;set('warningCount',0);
     log('Camera started','Local temporal monitoring session opened.');
     run.lab=newLab();run.labPromise=featureLoop(run);
     await monitorLoop(run);
@@ -278,8 +281,10 @@ async function monitorLoop(run) {
     const blob = pair?pair.blob:await jpeg(capture); if (run.closed) break;
     const seq=++run.sequence, before=performance.now();
     run.pending=upload('/api/fatigue/monitor/sessions/'+run.session+'/frame?sequence='+seq,blob,'frame.jpg',65000);
-    const result=await run.pending;
+    let result;
+    try{result=await run.pending;}catch(error){if(!run.closed)run.analytics?.fail(performance.now());throw error;}
     if (run.closed) break;
+    run.analytics?.observe(result,performance.now());
     if(run.lab&&$('featureEnabled').checked){
       const lab=run.lab;
       const evidence=F.compare(pair&&pair.epoch===lab.epoch?pair:null,result,performance.now(),lab.tracker.version);
@@ -353,13 +358,14 @@ function updateSoundStatus(){
 }
 function updateWarning(){
   const result=alertPolicy.tick(performance.now(),canPlay());
+  cameraRun?.analytics?.warning(result.active,performance.now());
   if(result.active!==warningActive){
     warningActive=result.active;$('warningDeck').dataset.warning=warningActive?'active':'inactive';
     set('warningKicker',warningActive?'SUSTAINED DROWSINESS OBSERVED':'DRIVER MONITORING');
     if(warningActive)log('Automatic fatigue warning','Three or more fresh drowsy observations. Tone repeats while evidence remains fresh.','warn');
     else{stopSound();log('Automatic warning cleared','Drowsy evidence ended, expired, or monitoring stopped.');}
   }
-  if(result.beep&&playChime()){warningCycles++;set('warningCount',warningCycles);}
+  if(result.beep&&playChime()){warningCycles++;cameraRun?.analytics?.cycle(performance.now());set('warningCount',warningCycles);}
   updateSoundStatus();
 }
 $('testSound').addEventListener('click',async()=>{
@@ -427,6 +433,7 @@ function voiceControls(busy, recording=false) {
   $('voiceStage').classList.toggle('recording',recording);
 }
 function renderVoice(result) {
+  if(typeof window!=='undefined')window.DriveSenseAnalyticsPanel?.voice(result.accepted);
   set('voiceTranscript',result.text || 'No audible command');
   $('voiceTranscript').lang=['en','kn','hi'].includes(result.transcript_language||result.command_language)?(result.transcript_language||result.command_language):'';
   $('voiceResponse').lang=['en','kn','hi'].includes(result.response_language)?result.response_language:'en';
@@ -573,7 +580,7 @@ async function startGeo() {
       socket.on('disconnect',()=>{if(!run.closed){log('Simulation disconnected','A synthetic socket disconnected.','warn');stopGeo(run,'A simulation connection was lost.');}});
       if(d.name!=='A')socket.on('nearby_alert',event=>{
         if(run.closed||!event.simulated)return;
-        receipts++;set('receiptCount',receipts);set('driver'+d.name,'Alert received');
+        receipts++;window.DriveSenseAnalyticsPanel.receipt();set('receiptCount',receipts);set('driver'+d.name,'Alert received');
         radar.receive(d.name);
         log('Driver '+d.name+' received event',event.distanceMeters+' m · Synthetic proximity notification','warn');
       });
