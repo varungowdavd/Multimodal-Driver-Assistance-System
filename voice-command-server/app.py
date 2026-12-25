@@ -66,6 +66,30 @@ def create_app(classifier_loader=IntentClassifier.from_file, transcriber_factory
             logger.exception("Text classification failed")
             raise HTTPException(500, "Text classification failed; inspect server logs")
 
+    @app.post("/transcribe")
+    def transcribe(file: UploadFile = File(...)):
+        """English wake-mode transcription only; never classify or apply an intent."""
+        started = perf_counter()
+        try:
+            data = file.file.read(MAX_AUDIO_BYTES + 1)
+            if len(data) > MAX_AUDIO_BYTES:
+                raise HTTPException(413, "Audio exceeds 3 MiB")
+            try:
+                samples = decode_wav(data)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            if float(np.sqrt(np.mean(samples * samples))) < 0.0005:
+                return {"text": "", "language": "en"}
+            try:
+                result = app.state.transcriber.transcribe(samples, language="en")
+                return {"text": str(result.get("text", ""))[:500], "language": "en",
+                        "processing_ms": round((perf_counter() - started) * 1000, 2)}
+            except Exception:
+                logger.exception("Wake-mode transcription unavailable")
+                raise HTTPException(503, "Local speech transcription unavailable")
+        finally:
+            file.file.close()
+
     @app.post("/audio")
     def audio(file: UploadFile = File(...), language: LanguageMode = Form("auto")):
         started = perf_counter()

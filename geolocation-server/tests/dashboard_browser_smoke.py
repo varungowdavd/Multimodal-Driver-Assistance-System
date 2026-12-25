@@ -47,16 +47,19 @@ class Stub(BaseHTTPRequestHandler):
             self.send_json({'ok':True,'state':'drowsy','observation_stale':False,'observation_age_seconds':0.1,'consecutive_drowsy':min(3,seq),'inference_time_ms':94.3,'detections':[{'class_name':'drowsy','confidence':.88,'bbox':{'x1':130,'y1':60,'x2':340,'y2':260}}],'image_shape':{'width':w,'height':h},'event':{'event_id':str(uuid.uuid4())} if seq==3 else None})
         elif self.path=='/audio':
             assert b'RIFF' in data and b'WAVE' in data and len(data)>100000
-            assert re.search(rb'name="language"\r\n\r\nhi\r\n',data)
-            self.send_json({'text':'लाइट बंद करो','intent':'lights_off','accepted':True,'score':None,'processing_ms':907.78,
-                            'response':'सिमुलेशन आदेश: लाइट बंद करो।','response_language':'hi','command_language':'hi','transcript_language':'hi',
+            assert re.search(rb'name="language"\r\n\r\nen\r\n',data)
+            self.send_json({'text':'Turn off headlights','intent':'lights_off','accepted':True,'score':None,'processing_ms':907.78,
+                            'response':'Demo: turn off headlights.','response_language':'en','command_language':'en','transcript_language':'en',
                             'language_source':'selected','language_probability':None,'canonical_command':'Turn off headlights','recognition_method':'exact_command','executed':False})
+        elif self.path=='/transcribe':
+            assert b'RIFF' in data and b'WAVE' in data
+            self.send_json({'text':'Hey DriveSense, Turn on headlights','language':'en'})
         else:
             request=json.loads(data)
-            if request['text']=='ಲೈಟ್ ಆನ್ ಮಾಡಿ':
-                assert request['language']=='kn'
+            if request['text']=='Turn on headlights':
+                assert request['language']=='en'
                 self.send_json({'text':request['text'],'intent':'lights_on','accepted':True,'score':None,'processing_ms':2,
-                                'response':'ಸಿಮ್ಯುಲೇಷನ್ ಆದೇಶ: ಲೈಟ್ ಆನ್ ಮಾಡಿ.','response_language':'kn','command_language':'kn',
+                                'response':'Demo: turn on headlights.','response_language':'en','command_language':'en',
                                 'canonical_command':'Turn on headlights','recognition_method':'exact_command','executed':False})
             else:
                 assert request=={'text':'Turn on AC','language':'en'}
@@ -83,6 +86,10 @@ try:
         page.goto('http://127.0.0.1:5173/')
         expect(page.locator("#onlineCount")).to_have_text("4")
         page.screenshot(path=str(Path(preview_dir)/'desktop.png'),full_page=True)
+        def view(name):
+            page.locator(f'nav a[data-view="{name}"]').click()
+            expect(page.locator('body')).to_have_attribute('data-view',name)
+        view('proximity')
         page.get_by_role('button',name='Top view',exact=True).click()
         expect(page.get_by_role('button',name='3D view',exact=True)).to_be_visible()
         page.get_by_role('button',name='3D view',exact=True).click()
@@ -91,22 +98,26 @@ try:
         page.get_by_role('button',name='Test event').click()
         expect(page.locator("#receiptCount")).to_have_text("2")
         assert page.locator('#driverD').inner_text()=='Outside radius'
-        page.locator('#voiceLanguage').select_option('kn')
-        page.locator('#voiceSuggestions').get_by_role('button',name='ಲೈಟ್ ಆನ್ ಮಾಡಿ',exact=True).click()
-        expect(page.locator('#voiceTranscript')).to_have_text('ಲೈಟ್ ಆನ್ ಮಾಡಿ')
+        view('overview')
+        assert page.locator('#voiceLanguage').count()==0
+        assert page.locator('[data-twin-command]').count()==0
+        page.locator('#commandInput').fill('Turn on headlights')
+        page.locator('#sendCommand').click()
+        expect(page.locator('#voiceTranscript')).to_have_text('Turn on headlights')
         expect(page.locator('#twinHeadlights')).to_have_text('On')
         expect(page.locator('#voiceScore')).to_have_text('Exact')
-        page.locator('#voiceLanguage').select_option('en')
-        page.locator('#vehicle').get_by_role('button',name='Turn on AC',exact=True).click()
-        assert page.locator('#commandInput').input_value()=='Turn on AC'
+        page.locator('#commandInput').fill('Turn on AC')
+        page.locator('#sendCommand').click()
         expect(page.locator("#voiceStatus")).to_have_text("Command recognized",timeout=10000)
         assert page.locator('#voiceScore').inner_text()=='85%'
+        view('proximity')
         page.get_by_role('button',name='Disconnect',exact=True).click()
         expect(page.locator('#radarCaption')).to_have_text('Simulation disconnected')
         page.get_by_role('button',name='Connect simulation').click()
         expect(page.locator('#radarCaption')).to_contain_text('4 synthetic',timeout=15000)
         page.locator('#relay').check()
         page.get_by_role('button',name='Start monitoring').click()
+        expect(page.locator('body')).to_have_attribute('data-view','monitor')
         expect(page.locator("#streakValue")).to_have_text("3 / 3",timeout=25000)
         assert page.locator('#monitorState').inner_text()=='Drowsy observed'
         expect(page.locator('#earValue')).to_have_text('0.120',timeout=20000)
@@ -151,6 +162,7 @@ try:
         expect(page.locator('#earValue')).to_have_text('—')
         expect(page.locator('#analyticsState')).to_have_text('Completed')
         expect(page.locator('#analyticsSave')).to_be_enabled()
+        view('analytics')
         page.locator('#analyticsMetric').select_option('fusion')
         expect(page.locator('#analyticsFusion')).to_contain_text('closure agreement')
         page.locator('#analyticsMetric').select_option('orientation')
@@ -166,15 +178,17 @@ try:
             assert artifact.value.suggested_filename.endswith(suffix)
             assert 'adaptiveChimes' in Path(artifact.value.path()).read_text(encoding='utf-8')
         page.locator('#analytics').screenshot(path=str(Path(preview_dir)/'analytics.png'))
-        page.locator('#voiceLanguage').select_option('hi')
+        view('voice')
         page.get_by_role('button',name='● Record',exact=True).click()
-        expect(page.locator('#voiceTranscript')).to_have_text('लाइट बंद करो',timeout=25000)
-        expect(page.locator('#voiceLanguageResult')).to_have_text('Hindi · Selected')
+        expect(page.locator('#voiceTranscript')).to_have_text('Turn off headlights',timeout=25000)
+        expect(page.locator('#voiceLanguageResult')).to_have_text('English · Selected')
         expect(page.locator('#twinHeadlights')).to_have_text('Off')
         expect(page.locator("#voiceStatus")).to_have_text("Command recognized",timeout=25000)
         assert any(x[1]=='/audio' for x in seen)
+        view('proximity')
         page.get_by_role('button',name='Disconnect',exact=True).click()
         expect(page.locator("#radarCaption")).to_have_text("Simulation disconnected")
+        view('activity')
         with page.expect_download() as info:
             page.get_by_role('button',name='Export CSV').click()
         assert info.value.suggested_filename=='drivesense-session-events.csv'
@@ -183,6 +197,7 @@ try:
         page.reload()
         expect(page.locator("#onlineCount")).to_have_text("4")
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        view('analytics')
         expect(page.locator('#analyticsSession option')).to_have_count(2)
         page.locator('#analyticsSession').select_option(index=1)
         expect(page.locator('#analyticsState')).to_have_text('Completed')
@@ -192,6 +207,7 @@ try:
         page.locator('#analyticsDelete').click()
         expect(page.locator('#analyticsSession option')).to_have_count(1)
         assert not errors,errors
+        view('overview')
         page.screenshot(path=str(Path(preview_dir)/'mobile.png'),full_page=True)
         browser.close()
         print('PASS: desktop/mobile layout, service health, 4 actual Socket.IO clients, typed commands, fake webcam with temporal result, camera stop and fake microphone WAV proxy.',flush=True)

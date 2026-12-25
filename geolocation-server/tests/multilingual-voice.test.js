@@ -1,8 +1,10 @@
 'use strict';
+// UI intentionally offers English only; the multilingual Python API is preserved
+// and continues to have its own independent regression tests.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const T=require('../dashboard/digital-twin');
+const T=require('../dashboard/digital-twin'),W=require('../dashboard/wake-listener');
 const script=fs.readFileSync(path.join(__dirname,'../dashboard/dashboard.js'),'utf8');
 const code=script.slice(script.indexOf('const digitalTwin ='),script.indexOf('// Four test sockets'));
 const examples=[
@@ -12,31 +14,21 @@ const examples=[
 ];
 function fixture(){
   const elements=new Map(),requests=[],events=[];
-  let state={...T.initialState(),left:true},response=null,micStopped=0;
+  let state={...T.initialState(),left:true},response=null,micStopped=0,micAcquired=0,heard='',transcribeWait=null,manualMode=false;
   class Element {
-    constructor(){this.textContent='';this.value='';this.dataset={};this.children=[];this.handlers={};this.lang='';this.hidden=false;this.disabled=false;this.classList={toggle(){}};}
+    constructor(){this.textContent='';this.value='';this.dataset={};this.children=[];this.handlers={};this.lang='';this.hidden=false;this.disabled=false;this.attributes={};this.classList={toggle(){}};}
     append(e){this.children.push(e);}
     replaceChildren(){this.children=[];}
     addEventListener(name,cb){this.handlers[name]=cb;}
-    focus(){}
+    setAttribute(k,v){this.attributes[k]=v;}
   }
   const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
-  el('voiceLanguage').value='auto';
-  const twinShortcut=new Element();twinShortcut.dataset.twinCommand='Turn on headlights';
-  const doc={createElement:()=>new Element(),querySelectorAll(selector){
-    if(selector==='[data-twin-command]')return [twinShortcut];
-    if(selector==='[data-command],[data-twin-command]')return [...el('voiceSuggestions').children,...el('voiceCatalog').children,twinShortcut];
-    return [];
-  }};
-  const result=(text,lang,intent,extras={})=>({
-    text,accepted:true,executed:false,intent,recognition_method:'exact_command',score:null,
-    command_language:lang,response_language:lang,canonical_command:examples.find(r=>r.intent===intent)?.examples.en,
-    response:lang==='kn'?'ಸಿಮ್ಯುಲೇಷನ್ ಆದೇಶ':lang==='hi'?'सिमुलेशन आदेश':'Demo command',processing_ms:4,...extras
-  });
-  function mockResult(text,language){
+  const result=(text,intent,extras={})=>({text,accepted:true,executed:false,intent,recognition_method:'exact_command',score:null,
+    command_language:'en',response_language:'en',canonical_command:examples.find(r=>r.intent===intent)?.examples.en,
+    response:'Demo command',processing_ms:4,...extras});
+  function mockResult(text){
     if(response)return response;
-    const found=examples.find(r=>Object.values(r.examples).includes(text));
-    return result(text,language==='auto'?'en':language,found?.intent||'lights_on');
+    const found=examples.find(r=>r.examples.en===text);return result(text,found?.intent||'lights_on');
   }
   const stream={getTracks:()=>[{stop(){micStopped++}}]};
   class AudioContext {
@@ -47,70 +39,70 @@ function fixture(){
   }
   class AudioWorkletNode {
     constructor(){this.port={onmessage:null};}
-    connect(){queueMicrotask(()=>this.port.onmessage?.({data:new Float32Array(40000)}));}
+    connect(){if(manualMode)queueMicrotask(()=>this.port.onmessage?.({data:new Float32Array(40000)}));}
     disconnect(){}
   }
   const context={
-    window:{DriveSenseTwin:{mount:()=>({applyVoice:r=>{const outcome=T.applyVoice(state,r);state=outcome.state;return outcome;}})},AudioContext},
-    document:doc,$:el,set:(id,value)=>{el(id).textContent=value;},log:(...args)=>events.push(args),
-    request:async()=>({commands:examples}),jsonPost:async(url,payload)=>{requests.push({url,payload});return mockResult(payload.text,payload.language);},
-    upload:async(url,blob,name,timeout,fields)=>{requests.push({url,blob,name,timeout,fields});return result('लाइट चालू करो','hi','lights_on',{transcript_language:'hi',language_source:'selected',language_probability:null});},
-    errorMessage:e=>e.message,navigator:{mediaDevices:{getUserMedia:async()=>stream}},
-    AudioContext,AudioWorkletNode,Float32Array,Blob,ArrayBuffer,DataView,setTimeout,clearTimeout,queueMicrotask,stopTracks:s=>s?.getTracks().forEach(t=>t.stop())
+    window:{DriveSenseWake:W,DriveSenseTwin:{mount:()=>({applyVoice:r=>{const outcome=T.applyVoice(state,r);state=outcome.state;return outcome;}})},AudioContext},
+    document:{createElement:()=>new Element(),querySelectorAll:()=>[]},$ : el,set:(id,value)=>{el(id).textContent=value;},log:(...args)=>events.push(args),
+    request:async(url,opts)=>{if(url==='/api/voice/commands')return {commands:examples};const payload=JSON.parse(opts.body);requests.push({url,payload,signal:opts.signal});return mockResult(payload.text);},
+    jsonPost:async(url,payload)=>{requests.push({url,payload});return mockResult(payload.text);},
+    upload:async(url,blob,name,timeout,fields,signal)=>{requests.push({url,blob,name,timeout,fields,signal});
+      if(url.endsWith('/transcribe')){if(transcribeWait)await transcribeWait;return {text:heard,language:'en'};}
+      return result('Turn on headlights','lights_on',{transcript_language:'en',language_source:'selected',language_probability:null});
+    },
+    errorMessage:e=>e.message,navigator:{mediaDevices:{getUserMedia:async()=>{micAcquired++;return stream;}}},
+    AudioContext,AudioWorkletNode,Float32Array,Blob,ArrayBuffer,DataView,AbortController,performance,setTimeout,clearTimeout,setInterval,clearInterval,queueMicrotask,stopTracks:s=>s?.getTracks().forEach(t=>t.stop())
   };
   vm.createContext(context);vm.runInContext(code,context);
-  return {el,context,requests,events,twinShortcut,select(lang){el('voiceLanguage').value=lang;el('voiceLanguage').handlers.change();},
-    setResponse(r){response=r},get state(){return state},get micStopped(){return micStopped},
+  return {el,context,requests,events,setResponse(r){response=r},get state(){return state},get micStopped(){return micStopped},get micAcquired(){return micAcquired},setManual(){manualMode=true;},
+    say(text){heard=text;return vm.runInContext('processWake(wakeRun,new Float32Array(8000),8000)',context);},hold(p){transcribeWait=p;},
     result,run:expression=>vm.runInContext(expression,context)};
 }
 const settled=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('server catalog renders native command examples, selection changes placeholder',async()=>{
-  const f=fixture();await settled();
-  assert.equal(f.el('voiceSuggestions').children[0].textContent,'Turn on headlights');
-  f.select('kn');
-  assert.match(f.el('commandInput').placeholder,/ಲೈಟ್/);
-  assert.equal(f.el('voiceCatalog').children[1].textContent,'ಎಡ ಬಾಗಿಲು ಮುಚ್ಚಿ');
-  assert.equal(f.el('voiceCatalog').children[1].lang,'kn');
-  f.select('hi');assert.equal(f.el('voiceSuggestions').children[0].textContent,'लाइट चालू करो');
+test('English catalog is readable text only; loading the UI never opens the microphone',async()=>{
+  const f=fixture();await settled();assert.equal(f.micAcquired,0);
+  assert.deepEqual(f.el('voiceCatalog').children.map(x=>x.textContent),examples.map(x=>x.examples.en));
+  assert.ok(f.el('voiceCatalog').children.every(x=>x.lang==='en'));
 });
-test('Kannada text goes through real voice request path and applies the simulated action',async()=>{
-  const f=fixture();await settled();f.select('kn');
-  await f.run("submitText('ಎಡ ಬಾಗಿಲು ಮುಚ್ಚಿ')");
+test('typed English command uses the existing API and changes simulated door state',async()=>{
+  const f=fixture();await settled();await f.run("submitText('Close left door')");
   assert.equal(f.requests.at(-1).url,'/api/voice/predict');
-  assert.equal(f.requests.at(-1).payload.text,'ಎಡ ಬಾಗಿಲು ಮುಚ್ಚಿ');
-  assert.equal(f.requests.at(-1).payload.language,'kn');
-  assert.equal(f.state.left,false);
-  assert.equal(f.el('voiceTranscript').textContent,'ಎಡ ಬಾಗಿಲು ಮುಚ್ಚಿ');
-  assert.equal(f.el('voiceScore').textContent,'Exact');
-  assert.equal(f.el('voiceCanonical').textContent,'Action: Close left door');
-  assert.equal(f.el('voiceResponse').lang,'kn');
-  assert.equal(f.el('voiceLanguage').disabled,false);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.requests.at(-1).payload)),{text:'Close left door',language:'en'});
+  assert.equal(f.state.left,false);assert.equal(f.el('voiceTranscript').textContent,'Close left door');
+  assert.equal(f.el('voiceScore').textContent,'Exact');assert.equal(f.el('voiceCanonical').textContent,'Action: Close left door');
 });
-test('English vehicle shortcuts still use selected language and apply result',async()=>{
-  const f=fixture();await settled();f.select('hi');f.twinShortcut.handlers.click();await settled();
-  assert.equal(f.requests.at(-1).payload.text,'Turn on headlights');
-  assert.equal(f.requests.at(-1).payload.language,'hi');
-  assert.equal(f.state.lights,true);
-});
-test('detected language probability is separate from intent confidence; rejection leaves state untouched',async()=>{
+test('rejected command cannot move the twin',async()=>{
   const f=fixture();await settled();
-  f.setResponse({text:'ಎಡ ಬಾಗಿಲು ಮುಚ್ಚಿ',accepted:false,executed:false,intent:'unknown',score:null,
-    transcript_language:'kn',language_source:'detected',language_probability:.27,reason:'uncertain_language',response_language:'kn',response:'Retry'});
-  await f.run("submitText('ಎಡ ಬಾಗಿಲು ಮುಚ್ಚಿ')");
-  assert.equal(f.el('voiceLanguageResult').textContent,'Kannada · Detected 27%');
-  assert.equal(f.el('voiceScore').textContent,'—');
-  assert.equal(f.el('voiceCanonical').hidden,true);
-  assert.equal(f.el('voiceAccepted').textContent,'Not recognized');
-  assert.match(f.el('voiceHint').textContent,/Select your language/);
-  assert.equal(f.state.left,true);
+  f.setResponse({text:'Close left door',accepted:false,executed:false,intent:'unknown',reason:'ambiguous_or_negated_command',score:null,response:'Retry'});
+  await f.run("submitText('Close left door')");
+  assert.equal(f.state.left,true);assert.match(f.el('voiceHint').textContent,/No simulated action/);
 });
-test('recording captures language once, uploads it with WAV, stops microphone, and applies transcript result',async()=>{
-  const f=fixture();await settled();f.select('hi');await f.run('recordVoice()');
-  const posted=f.requests.at(-1);
-  assert.equal(posted.url,'/api/voice/audio');assert.equal(posted.fields.language,'hi');assert.equal(posted.blob.type,'audio/wav');
+test('manual fallback records English WAV and releases microphone',async()=>{
+  const f=fixture();await settled();f.setManual();await f.run('recordVoice()');
+  const posted=f.requests.at(-1);assert.equal(posted.url,'/api/voice/audio');assert.equal(posted.fields.language,'en');
   assert.equal(Buffer.from(await posted.blob.arrayBuffer()).subarray(0,4).toString(),'RIFF');
-  assert.ok(f.micStopped>=1);
-  assert.equal(f.el('voiceLanguage').disabled,false);assert.equal(f.el('voiceLanguageResult').textContent,'Hindi · Selected');
-  assert.equal(f.el('voiceScore').textContent,'Exact');assert.equal(f.state.lights,true);
+  assert.equal(f.micStopped,1);assert.equal(f.el('voiceLanguageResult').textContent,'English · Selected');assert.equal(f.state.lights,true);
+});
+test('hands-free mode ignores ordinary speech, recognizes wake-only and one follow-up, then returns to sleep',async()=>{
+  const f=fixture();await settled();await f.run('startWake()');
+  try{
+    assert.equal(f.micAcquired,1);assert.equal(f.el('wakeTopState').dataset.state,'standby');assert.equal(f.el('recordVoice').disabled,true);
+    await f.say('Close left door');assert.equal(f.state.left,true);assert.equal(f.requests.filter(r=>r.url.endsWith('/predict')).length,0);
+    await f.say('Hey DriveSense.');assert.equal(f.el('wakeTopState').dataset.state,'awake');
+    await f.say('Close left door');assert.equal(f.state.left,false);assert.equal(f.el('wakeTopState').dataset.state,'standby');
+    await f.say('Turn on headlights');assert.equal(f.state.lights,false);
+    await f.say('Hey Drive Sense, Turn on headlights');assert.equal(f.state.lights,true);
+    assert.equal(f.micAcquired,1);
+  }finally{await f.run('stopWake()');}
+  assert.equal(f.micStopped,1);assert.equal(f.el('recordVoice').disabled,false);
+});
+test('disabling hands-free aborts pending transcription; late response cannot apply an action',async()=>{
+  const f=fixture();await settled();await f.run('startWake()');
+  let release;f.hold(new Promise(r=>release=r));
+  const pending=f.say('Hey DriveSense, close left door');await settled();
+  await f.run('stopWake()');assert.equal(f.requests.at(-1).signal.aborted,true);
+  release();await pending;assert.equal(f.state.left,true);assert.equal(f.micStopped,1);
+  assert.equal(f.el('wakeTopState').dataset.state,'off');
 });

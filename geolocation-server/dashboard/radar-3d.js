@@ -83,13 +83,13 @@
       const body=source?45:34,length=source?64:48,roof=source?32:25;
       const box=(w,l,z)=>[[x-w,y-l,z],[x+w,y-l,z],[x+w,y+l,z],[x-w,y+l,z]];
       const ground=box(body,length,0),base=box(body,length,15),top=box(body*.7,length*.5,roof);
-      this.poly(ground,'#07172960');this.poly([ground[0],ground[1],base[1],base[0]],'#0b192e','#677e9a');
-      this.poly([ground[1],ground[2],base[2],base[1]],'#1a3652','#677e9a');
-      this.poly([ground[3],ground[0],base[0],base[3]],'#142940','#677e9a');
-      this.poly(base,color,'#d3e8faaa');
-      this.poly([base[0],base[1],top[1],top[0]],'#193552','#a9c6df88');
-      this.poly([base[1],base[2],top[2],top[1]],'#294b6e','#a9c6df88');
-      this.poly(top,'#c8e5f5','#b5dbed');
+      this.poly(ground,'#17171060');this.poly([ground[0],ground[1],base[1],base[0]],'#24251e','#8b8f7d');
+      this.poly([ground[1],ground[2],base[2],base[1]],'#45483a','#8b8f7d');
+      this.poly([ground[3],ground[0],base[0],base[3]],'#383b30','#8b8f7d');
+      this.poly(base,color,'#e2dfc6aa');
+      this.poly([base[0],base[1],top[1],top[0]],'#4c4b3c','#c6bf9b88');
+      this.poly([base[1],base[2],top[2],top[1]],'#5a5c49','#c6bf9b88');
+      this.poly(top,'#dedcc7','#bcbfa8');
       const [px,py]=this.project(x,y,roof);const ctx=this.ctx;
       if(active){ctx.beginPath();ctx.arc(px,py,11,0,TAU);ctx.strokeStyle='#ffc077';ctx.lineWidth=2;ctx.stroke();}
     }
@@ -97,36 +97,36 @@
       if(!this.w||!this.h)return;
       const ctx=this.ctx,w=this.w,h=this.h;ctx.clearRect(0,0,w,h);
       const bg=ctx.createRadialGradient(w*.51,h*.51,12,w*.51,h*.51,w*.62);
-      bg.addColorStop(0,'#273e5e');bg.addColorStop(.72,'#16263e');bg.addColorStop(1,'#111d30');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+      bg.addColorStop(0,'#3c4435');bg.addColorStop(.72,'#222a22');bg.addColorStop(1,'#141b16');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
       for(let n=-800;n<=800;n+=200){
-        this.line([[n,-800,0],[n,800,0]],'#7497bd17');
-        this.line([[-800,n,0],[800,n,0]],'#7497bd17');
+        this.line([[n,-800,0],[n,800,0]],'#a4bc8e22');
+        this.line([[-800,n,0],[800,n,0]],'#a4bc8e22');
       }
-      this.ring(800,'#5a789950',1,'#86bdf607');
-      this.ring(500,'#70b1ff',1.5,'#418afa15');
-      this.ring(250,'#88b8f52b',1);
-      this.line([[-850,0,0],[850,0,0]],'#92b3d843');this.line([[0,-850,0],[0,850,0]],'#92b3d843');
+      this.ring(800,'#8f9e7350',1,'#86bdf607');
+      this.ring(500,'#f1bb82',1.5,'#ddb47d15');
+      this.ring(250,'#b6bfa62b',1);
+      this.line([[-850,0,0],[850,0,0]],'#b6bfa643');this.line([[0,-850,0],[0,850,0]],'#b6bfa643');
       if(this.connected&&!this.reduce){
         const a=now*.00065;const pts=[[0,0,0]];
         for(let i=0;i<=32;i++){const t=a-i*.022;pts.push([Math.cos(t)*500,Math.sin(t)*500,0]);}
-        this.poly(pts,'#61b3ff23');
-        this.line([[0,0,0],[Math.cos(a)*500,Math.sin(a)*500,0]],'#79bdff85',1.5);
+        this.poly(pts,'#9ad8a623');
+        this.line([[0,0,0],[Math.cos(a)*500,Math.sin(a)*500,0]],'#a6dca785',1.5);
       }
-      const [rx,ry]=this.project(0,500,0);ctx.font='10px Segoe UI, sans-serif';ctx.fillStyle='#a6caff';ctx.fillText('500 m',rx+5,ry-6);
+      const [rx,ry]=this.project(0,500,0);ctx.font='10px Segoe UI, sans-serif';ctx.fillStyle='#e0ccaa';ctx.fillText('500 m',rx+5,ry-6);
       const points=this.drivers.map(d=>{
         const a=d.bearing*Math.PI/180;return {...d,x:d.meters*Math.sin(a),y:d.meters*Math.cos(a)};
       }).sort((a,b)=>this.project(a.x,a.y)[1]-this.project(b.x,b.y)[1]);
       for(const d of points){
         const rec=this.received.has(d.name),source=d.name==='A',near=d.meters<=500;
-        const color=rec?'#ffb35b':source?'#4a97ff':near?'#40cba5':'#8c9eb4';
+        const color=rec?'#ffb35b':source?'#f5ad78':near?'#8ed5ad':'#9b9f96';
         const [px,py]=this.project(d.x,d.y,0),[tx,ty]=this.project(d.x,d.y,45);
-        if(this.connected&&near&&!source){this.line([[0,0,0],[d.x,d.y,0]],rec?'#ffc06e85':'#56d5b460',rec?1.4:1);}
+        if(this.connected&&near&&!source){this.line([[0,0,0],[d.x,d.y,0]],rec?'#ffc06e85':'#8ed5ad60',rec?1.4:1);}
         this.vehicle(d.x,d.y,source,color,rec);
         ctx.beginPath();ctx.arc(px,py,source?3:2.5,0,TAU);ctx.fillStyle=color;ctx.fill();
         const dx=d.name==='B'?17:d.name==='A'?-28:12,dy=source?21:-11;
-        ctx.strokeStyle='#95b0d090';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx+dx,ty+dy);ctx.stroke();
+        ctx.strokeStyle='#b1c2aa90';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx+dx,ty+dy);ctx.stroke();
         const label=source?'YOU':d.name+' · '+d.meters+'m';
-        ctx.font='600 10px Segoe UI, sans-serif';ctx.fillStyle=rec?'#ffe0b6':'#d9e7f9';
+        ctx.font='600 10px Segoe UI, sans-serif';ctx.fillStyle=rec?'#ffe0b6':'#e9eadc';
         ctx.fillText(label,Math.max(5,Math.min(w-ctx.measureText(label).width-5,tx+dx+(dx<0?-7:2))),ty+dy+(dy>0?10:-3));
       }
     }

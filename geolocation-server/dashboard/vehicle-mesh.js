@@ -8,12 +8,12 @@ const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1]
 const unit=a=>mul(a,1/(Math.hypot(...a)||1));
 const mix=(a,b,t)=>a+(b-a)*t;
 const M={
-  paint:['#4084a1',.78,0], trim:['#17232b',.28,0], rubber:['#171b20',.08,0],
+  paint:['#be7950',.78,0], trim:['#292722',.28,0], rubber:['#171b20',.08,0],
   rim:['#a8bac3',.82,0], darkRim:['#35444d',.68,0], brake:['#bc7144',.35,0],
-  glass:['#213c50',.9,0], leather:['#b17e51',.18,0], stitching:['#e1b68b',.15,0],
+  glass:['#303a3b',.9,0], leather:['#b17e51',.18,0], stitching:['#e1b68b',.15,0],
   carpet:['#222a2d',.03,0], lampOff:['#a5c0cb',.84,0], lampOn:['#cbf8ff',.65,.92],
-  tail:['#b62e39',.6,.22], screen:['#102531',.62,0], accent:['#67d5c8',.35,.55],
-  amber:['#efb66a',.38,.5], ground:['#17232c',0,0,1]
+  tail:['#b62e39',.6,.22], screen:['#102531',.62,0], accent:['#a9d4b0',.35,.55],
+  amber:['#efb66a',.38,.5], ground:['#25241e',0,0,1]
 };
 const profile=[
  [-2.30,.70,.71,.41],[-2.20,.90,.84,.36],[-2.03,1.01,.99,.29],[-1.80,1.065,1.04,.28],

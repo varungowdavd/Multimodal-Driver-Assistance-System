@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="dark">
 <title>DriveSense — Cockpit</title>
 <link rel="stylesheet" href="/dashboard.css">
 <script defer src="/socket.io/socket.io.js"></script>
@@ -16,28 +16,41 @@
 <script defer src="/digital-twin.js"></script>
 <script defer src="/session-analytics.js"></script>
 <script defer src="/analytics-panel.js"></script>
+<script defer src="/wake-listener.js"></script>
 <script defer src="/dashboard.js"></script>
+<script defer src="/navigation.js"></script>
 </head>
-<body>
+<body data-view="overview">
 <div class="app-shell">
-  <header class="app-header">
-    <a class="brand" href="#overview"><span class="brand-emblem" aria-hidden="true"><i></i><i></i><i></i></span><span>Drive<span class="blue">Sense</span><small>LOCAL RESEARCH COCKPIT</small></span></a>
-    <nav aria-label="Cockpit navigation"><a href="#overview">Overview</a><a href="#monitor">Vision</a><a href="#proximity">Proximity</a><a href="#features">Fusion</a><a href="#vehicle">Vehicle</a><a href="#voice">Voice</a><a href="#analytics">Analytics</a><a href="#activity">Activity</a></nav>
-    <div class="header-actions"><div class="research-pill"><span></span> Stationary demo</div><button id="refresh" class="icon-button" type="button" aria-label="Refresh services" title="Refresh services">↻</button></div>
-  </header>
+  <aside class="app-sidebar">
+    <a class="brand" href="#overview"><span class="brand-emblem" aria-hidden="true"><i></i><i></i></span><span>drive<span class="brand-accent">sense.</span><small>RESEARCH COCKPIT</small></span></a>
+    <nav aria-label="Cockpit navigation">
+      <a data-view="overview" href="#overview" aria-current="page"><span class="nav-icon icon-grid" aria-hidden="true"></span>Cockpit</a>
+      <a data-view="monitor" href="#monitor"><span class="nav-icon icon-vision" aria-hidden="true"></span>Driver vision</a>
+      <a data-view="proximity" href="#proximity"><span class="nav-icon icon-radar" aria-hidden="true"></span>Proximity</a>
+      <a data-view="vehicle" href="#vehicle"><span class="nav-icon icon-car" aria-hidden="true"></span>Vehicle studio</a>
+      <a data-view="voice" href="#voice"><span class="nav-icon icon-wave" aria-hidden="true"></span>Voice assistant</a>
+      <div class="nav-divider"></div>
+      <a data-view="analytics" href="#analytics"><span class="nav-icon icon-chart" aria-hidden="true"></span>Analytics</a>
+      <a data-view="activity" href="#activity"><span class="nav-icon icon-list" aria-hidden="true"></span>Activity</a>
+    </nav>
+    <div class="sidebar-bottom"><div class="service-summary"><span class="service-dot"></span><div><strong><span id="onlineCount">—</span> / 4 services online</strong><small id="availabilityText">Checking local services</small></div></div><button id="refresh" class="outline refresh-button" type="button">↻ Refresh services</button><div class="research-pill"><span></span> Stationary research only</div></div>
+  </aside>
   <main id="overview">
-    <div class="heading"><div><h1>Driver cockpit</h1><p>Vision, voice and proximity intelligence in one local session.</p></div>
-      <div class="service-summary"><span class="service-dot"></span><div><strong><span id="onlineCount">—</span> / 4 services online</strong><small id="availabilityText">Checking local services</small></div></div></div>
+    <header class="app-header">
+      <div class="heading"><h1 id="viewTitle">Cockpit</h1><p id="viewDescription">Control your virtual vehicle and voice assistant.</p></div>
+      <div class="header-actions"><span class="mic-indicator" id="wakeTopState" data-state="off"><i></i><span id="wakeTopLabel">Microphone off</span></span><button id="wakeToggle" class="outline" type="button" aria-pressed="false">Enable hands-free</button></div>
+    </header>
     <section class="command-deck" id="warningDeck" data-warning="inactive" aria-label="Monitoring and audible warning">
       <div class="deck-state">
         <div class="signal-orb" aria-hidden="true"><div class="signal-ring"></div><div class="signal-core"><span>◉</span></div></div>
         <div class="deck-copy"><div class="deck-kicker" id="warningKicker">DRIVER MONITORING</div><h2 id="summaryState" class="state-inactive">Inactive</h2><p id="summaryStateNote">Start once for continuous observations and automatic warning sound.</p></div>
       </div>
       <div class="deck-stats"><div><span>INFERENCE</span><strong id="summaryLatency">—</strong><small>ms</small></div><div><span>ALERT RECEIPTS</span><strong id="receiptCount">0</strong><small>simulated</small></div><div><span>WARNING CYCLES</span><strong id="warningCount">0</strong><small>in this session</small></div></div>
-      <div class="deck-actions"><button class="primary start-session" id="startCamera" type="button">▶ Start monitoring</button><button class="outline deck-stop" id="stopCamera" type="button" disabled>■ Stop</button></div>
+      <div class="deck-actions"><button class="primary start-session" id="startCamera" type="button">▶ Start monitoring</button><button class="outline deck-stop" id="stopCamera" type="button" disabled>■ Stop</button><button id="muteSound" class="outline" type="button" aria-pressed="false">Mute</button></div>
     </section>
-    <div class="sound-row"><div class="sound-detail"><span class="sound-icon" aria-hidden="true">◖</span><div><strong>Automatic audible warning</strong><p id="soundStatus" role="status">Sound will arm when monitoring starts.</p></div></div><div class="sound-actions"><label class="volume-label" for="soundVolume"><span>Volume</span><input type="range" min="0" max="100" value="35" id="soundVolume"></label><button id="testSound" class="outline" type="button">Test sound</button><button id="muteSound" class="outline" type="button" aria-pressed="false">Mute</button></div></div>
-    <section class="panel evidence-console" id="evidenceFusion" data-tone="inactive" aria-label="Multimodal evidence and warning cadence">
+    <div class="sound-row" id="soundControls" hidden><div class="sound-detail"><span class="sound-icon" aria-hidden="true">◖</span><div><strong>Automatic audible warning</strong><p id="soundStatus" role="status">Sound will arm when monitoring starts.</p></div></div><div class="sound-actions"><label class="volume-label" for="soundVolume"><span>Volume</span><input type="range" min="0" max="100" value="35" id="soundVolume"></label><button id="testSound" class="outline" type="button">Test sound</button></div></div>
+    <section class="panel evidence-console" id="evidenceFusion" hidden data-tone="inactive" aria-label="Multimodal evidence and warning cadence">
       <div class="evidence-header"><div><span class="panel-subtitle">Evidence fusion</span><h2>Intelligent warning context</h2></div><span id="evidenceFrame" class="evidence-frame">Waiting for session</span></div>
       <div class="evidence-layout">
         <div class="evidence-decision"><span class="evidence-light" aria-hidden="true"></span><div><strong id="evidenceTitle" role="status">Monitoring inactive</strong><p id="evidenceMessage">Start a stationary monitoring session to compare evidence.</p></div></div>
@@ -51,7 +64,41 @@
       <p class="fine evidence-foot">Standard chime: every 3 s after the original fatigue trigger. Opt-in cadence: 2 s only with fresh same-frame closure agreement. Head orientation is context, never an audio trigger. Stationary research only.</p>
     </section>
     <div class="cockpit-grid">
-      <section class="panel monitor" id="monitor">
+      <section class="panel twin-panel" id="vehicle">
+        <div class="panel-head"><div><h2>Vehicle digital twin</h2><p class="fine">Interactive concept vehicle · climate, media, lighting and doors.</p></div><span class="twin-mode"><i></i> Simulation only</span></div>
+        <div class="twin-layout">
+          <div class="twin-scene">
+            <canvas id="twinCanvas" aria-label="Interactive three-dimensional virtual car with animated doors and cabin cutaway"></canvas>
+            <div class="twin-top"><div><small>DRIVESENSE · CONCEPT</small><strong>Vehicle studio</strong></div><button type="button" id="twinCabin" aria-pressed="false">Cabin cutaway</button></div>
+            <div class="twin-bottom"><span>Drag to inspect</span><div><button type="button" id="twinRotateLeft" aria-label="Rotate vehicle left">←</button><button type="button" id="twinRotateRight" aria-label="Rotate vehicle right">→</button><button type="button" id="twinOrbit" aria-pressed="false">Orbit</button><button type="button" id="twinResetView">Reset view</button></div></div>
+          </div>
+          <div class="twin-console">
+            <div class="twin-console-heading"><h3>Cabin controls</h3><button type="button" data-twin-action="reset">Reset states</button></div>
+            <div class="twin-metric"><div><small>Climate</small><strong id="twinClimate">Off</strong></div><button type="button" data-twin-action="ac" aria-pressed="false">AC</button></div>
+            <div class="twin-metric"><div><small>Media</small><strong id="twinMedia">Paused</strong></div><button type="button" data-twin-action="playing" aria-pressed="false">Play / pause</button></div>
+            <div class="twin-metric"><div><small>Media volume</small><strong id="twinVolume">50%</strong></div><div class="twin-button-pair"><button type="button" data-twin-action="volume_down" aria-label="Decrease simulated media volume">−</button><button type="button" data-twin-action="volume_up" aria-label="Increase simulated media volume">+</button></div></div>
+            <div class="twin-metric"><div><small>Headlights</small><strong id="twinHeadlights">Off</strong></div><button type="button" data-twin-action="lights" aria-pressed="false">Headlights</button></div>
+            <div class="twin-metric"><div><small>Doors</small><strong id="twinDoors">Closed</strong></div><div class="twin-button-pair"><button type="button" data-twin-action="left" aria-pressed="false">Left</button><button type="button" data-twin-action="right" aria-pressed="false">Right</button></div></div>
+            <div class="twin-last" id="twinLastAction" role="status">Ready · simulated vehicle</div>
+          </div>
+        </div>
+
+      </section>
+      <section class="panel voice-panel" id="voice">
+        <div class="panel-head"><div><span class="panel-subtitle">English · local processing</span><h2>Voice assistant</h2></div><span class="status" id="voiceHealth" data-state="pending">Checking</span></div>
+        <div class="wake-module" id="wakeModule" data-state="off">
+          <div class="wake-orb" aria-hidden="true"><div class="wake-ring"></div><div class="wave"><i></i><i></i><i></i><i></i><i></i></div></div>
+          <div class="wake-phrase">“Hey DriveSense”</div>
+          <p id="wakeStatus" class="wake-status" role="status">Hands-free is off</p>
+          <p id="wakeHint" class="wake-hint">Enable once to allow ongoing local speech processing. No audio is saved.</p>
+          <button id="wakeTogglePanel" class="primary wake-toggle" type="button" aria-pressed="false">Enable hands-free</button>
+        </div>
+        <div class="voice-stage" id="voiceStage"><div><strong id="voiceStatus">Ready for a command</strong><p id="voiceHint" role="status">Type or record a command in English.</p></div><button class="outline voice-record" id="recordVoice" type="button">● Record</button></div>
+        <form id="commandForm" class="command-form"><label class="sr-only" for="commandInput">English text command</label><input maxlength="500" id="commandInput" placeholder="Turn on headlights…" autocomplete="off" required><button class="primary" id="sendCommand" type="submit" aria-label="Send command">↑</button></form>
+        <details class="voice-catalog"><summary>Supported English commands</summary><div class="voice-catalog-grid" id="voiceCatalog"><span class="fine">Loading commands…</span></div></details>
+        <div class="voice-result" aria-live="polite"><div><span class="panel-subtitle">Last command</span><strong id="voiceTranscript">No command yet</strong><div class="voice-metadata" id="voiceLanguageResult">—</div><p id="voiceResponse">Accepted commands update only the simulated vehicle.</p><small id="voiceCanonical" class="voice-canonical" hidden></small></div><div class="confidence"><span id="voiceAccepted">—</span><strong id="voiceScore">—</strong><small id="voiceLatency">— ms</small></div></div>
+      </section>
+      <section class="panel monitor" id="monitor" hidden>
         <div class="panel-head"><div><span class="panel-subtitle">Computer vision</span><h2>Live driver view</h2></div><span class="status" id="fatigueHealth" data-state="pending">Checking</span></div>
         <div class="camera-stage" id="cameraStage"><video id="camera" autoplay muted playsinline hidden></video><canvas id="overlay" hidden></canvas>
           <div id="cameraPlaceholder" class="camera-placeholder"><div class="viewfinder"><i></i><i></i><i></i><i></i><span>◎</span></div><strong>Camera in standby</strong><p>Start monitoring above to enable local inference.</p></div>
@@ -60,14 +107,14 @@
         <div class="monitor-state"><div><span>Current observation</span><strong id="monitorState">Inactive</strong></div><div class="streak-wrap"><span>Consecutive drowsy observations</span><div class="streak"><i></i><i></i><i></i><strong id="streakValue">0 / 3</strong></div></div></div>
         <p class="fine" id="cameraHint" role="status">Camera and sound start only after consent. Model evidence is experimental; unknown is not awake.</p>
       </section>
-      <section class="panel radar-panel" id="proximity">
+      <section class="panel radar-panel" id="proximity" hidden>
         <div class="panel-head"><div><span class="panel-subtitle">Vehicle-to-vehicle simulation</span><h2>3D proximity view</h2></div><span class="status" id="geoHealth" data-state="pending">Checking</span></div>
         <div class="radar-frame" id="radarFrame"><canvas id="radarCanvas" aria-label="Three-dimensional model of four synthetic vehicles within and outside a 500 metre range"></canvas><div class="radar-toolbar"><span>500 m RANGE</span><div><button class="radar-control" id="viewRadar" type="button" aria-pressed="false">Top view</button><button class="radar-control" id="orbitRadar" type="button" aria-pressed="false">Orbit</button></div></div><div class="radar-bottom"><span id="radarCaption">Simulation disconnected</span><div><i class="legend-blue"></i> Source <i class="legend-green"></i> Near <i class="legend-gray"></i> Far</div></div></div>
         <div class="drivers"><div><span><i class="driver-dot"></i>Driver B</span><strong>100 m</strong><small id="driverB">Not connected</small></div><div><span><i class="driver-dot"></i>Driver C</span><strong>450 m</strong><small id="driverC">Not connected</small></div><div><span><i class="driver-dot far"></i>Driver D</span><strong>800 m</strong><small id="driverD">Not connected</small></div></div>
         <div class="geo-controls"><button id="startGeo" class="primary" type="button">Connect simulation</button><button id="stopGeo" class="outline" type="button" disabled>Disconnect</button><button id="sendAlert" class="outline warning-button" type="button" disabled>Test event</button></div>
         <label class="switch-label"><input id="relay" type="checkbox" disabled> Automatically relay detected fatigue demo events</label><p id="geoHint" class="fine" role="status">Synthetic locations only; no real GPS.</p>
       </section>
-      <section class="panel fusion-panel" id="features">
+      <section class="panel fusion-panel" id="features" hidden>
         <div class="panel-head"><div><h2>Facial intelligence lab</h2><p class="fine">Synchronized experimental observations · separate from audible warnings</p></div><div class="lab-controls"><span class="status" id="featuresHealth" data-state="pending">Checking</span><label class="switch-label"><input id="featureEnabled" type="checkbox" checked> Enable analysis</label></div></div>
         <div class="lab-layout">
           <div class="lab-main">
@@ -93,35 +140,7 @@
           <p class="fine orientation-footnote">Calibrate while stationary with one visible face. Missing, ambiguous or expired observations interrupt continuity. Visual research cue only; fatigue audio and proximity rules are unchanged.</p>
         </div>
       </section>
-      <section class="panel twin-panel" id="vehicle">
-        <div class="panel-head"><div><h2>Vehicle digital twin</h2><p class="fine">Interactive concept vehicle · climate, media, lighting and doors.</p></div><span class="twin-mode"><i></i> Simulation only</span></div>
-        <div class="twin-layout">
-          <div class="twin-scene">
-            <canvas id="twinCanvas" aria-label="Interactive three-dimensional virtual car with animated doors and cabin cutaway"></canvas>
-            <div class="twin-top"><div><small>DRIVESENSE · CONCEPT</small><strong>Vehicle studio</strong></div><button type="button" id="twinCabin" aria-pressed="false">Cabin cutaway</button></div>
-            <div class="twin-bottom"><span>Drag to inspect</span><div><button type="button" id="twinRotateLeft" aria-label="Rotate vehicle left">←</button><button type="button" id="twinRotateRight" aria-label="Rotate vehicle right">→</button><button type="button" id="twinOrbit" aria-pressed="false">Orbit</button><button type="button" id="twinResetView">Reset view</button></div></div>
-          </div>
-          <div class="twin-console">
-            <div class="twin-console-heading"><h3>Cabin controls</h3><button type="button" data-twin-action="reset">Reset states</button></div>
-            <div class="twin-metric"><div><small>Climate</small><strong id="twinClimate">Off</strong></div><button type="button" data-twin-action="ac" aria-pressed="false">AC</button></div>
-            <div class="twin-metric"><div><small>Media</small><strong id="twinMedia">Paused</strong></div><button type="button" data-twin-action="playing" aria-pressed="false">Play / pause</button></div>
-            <div class="twin-metric"><div><small>Media volume</small><strong id="twinVolume">50%</strong></div><div class="twin-button-pair"><button type="button" data-twin-action="volume_down" aria-label="Decrease simulated media volume">−</button><button type="button" data-twin-action="volume_up" aria-label="Increase simulated media volume">+</button></div></div>
-            <div class="twin-metric"><div><small>Headlights</small><strong id="twinHeadlights">Off</strong></div><button type="button" data-twin-action="lights" aria-pressed="false">Headlights</button></div>
-            <div class="twin-metric"><div><small>Doors</small><strong id="twinDoors">Closed</strong></div><div class="twin-button-pair"><button type="button" data-twin-action="left" aria-pressed="false">Left</button><button type="button" data-twin-action="right" aria-pressed="false">Right</button></div></div>
-            <div class="twin-last" id="twinLastAction" role="status">Ready · simulated vehicle</div>
-          </div>
-        </div>
-        <div class="twin-commands"><div><strong>Try with the intent classifier</strong><p class="fine">Send one command at a time, or record it in Voice commands. Media is silent; no physical vehicle is connected.</p></div><div class="twin-command-list"><button type="button" data-twin-command="Turn on headlights">Lights on</button><button type="button" data-twin-command="Turn off headlights">Lights off</button><button type="button" data-twin-command="Open left door">Open left door</button><button type="button" data-twin-command="Close left door">Close left door</button><button type="button" data-twin-command="Open right door">Open right door</button><button type="button" data-twin-command="Close right door">Close right door</button><button type="button" data-twin-command="Open both doors">Open both doors</button><button type="button" data-twin-command="Close both doors">Close both doors</button><button type="button" data-twin-command="Turn on AC">Turn on AC</button><button type="button" data-twin-command="Play music">Play music</button><button type="button" data-twin-command="Increase the volume">Volume up</button><button type="button" data-twin-command="Turn off AC">Turn off AC</button><button type="button" data-twin-command="Pause music">Pause music</button><button type="button" data-twin-command="Decrease the volume">Volume down</button></div></div>
-      </section>
-      <section class="panel voice-panel" id="voice">
-        <div class="panel-head"><div><span class="panel-subtitle">Local speech &amp; intent</span><h2>Multilingual voice assistant</h2></div><span class="status" id="voiceHealth" data-state="pending">Checking</span></div>
-        <div class="voice-language"><label for="voiceLanguage">Command language</label><select id="voiceLanguage"><option value="auto">Auto detect</option><option value="en">English</option><option value="kn" lang="kn">ಕನ್ನಡ · Kannada</option><option value="hi" lang="hi">हिन्दी · Hindi</option></select></div>
-        <div class="voice-stage" id="voiceStage"><div class="voice-orb"><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div><strong id="voiceStatus">Ready to listen</strong><p id="voiceHint" role="status">Record a five-second command or type below.</p></div><button class="primary voice-record" id="recordVoice" type="button">● Record</button></div>
-        <form id="commandForm" class="command-form"><label class="sr-only" for="commandInput">Text command</label><input maxlength="500" id="commandInput" placeholder="Type in English, Kannada or Hindi" autocomplete="off" required><button class="primary" id="sendCommand" type="submit">Send ↗</button></form>
-        <div class="voice-examples"><div class="voice-examples-head"><strong>Try a command</strong><small>Text shortcuts</small></div><div class="suggestions" id="voiceSuggestions"><span class="fine">Loading command examples…</span></div><details class="voice-catalog"><summary>View all supported commands</summary><div class="voice-catalog-grid" id="voiceCatalog"></div></details></div>
-        <div class="voice-result" aria-live="polite"><div><span class="panel-subtitle">Original transcript / input</span><strong id="voiceTranscript">No command yet</strong><div class="voice-metadata" id="voiceLanguageResult">—</div><p id="voiceResponse">Accepted commands update only the simulated vehicle.</p><small id="voiceCanonical" class="voice-canonical" hidden></small></div><div class="confidence"><span id="voiceAccepted">—</span><strong id="voiceScore">—</strong><small id="voiceLatency">— ms</small></div></div>
-      </section>
-      <section class="panel analytics-panel" id="analytics">
+      <section class="panel analytics-panel" id="analytics" hidden>
         <div class="panel-head analytics-heading"><div><span class="panel-subtitle">Research telemetry</span><h2>Driver safety analytics</h2><p class="fine">Session-level model observations and warning activity</p></div><span class="status" id="analyticsState" data-state="pending">Standby</span></div>
         <div class="analytics-toolbar"><label for="analyticsSession">Session <select id="analyticsSession"><option value="current">Latest session</option></select></label><div class="analytics-actions"><button id="analyticsSave" class="primary" type="button" disabled>Save session</button><button id="analyticsDelete" class="outline" type="button" disabled>Delete saved</button><button id="analyticsClear" class="outline" type="button" disabled>Clear history</button></div></div>
         <div class="analytics-metrics">
@@ -138,7 +157,7 @@
         <details id="analyticsTable" class="analytics-table"><summary>View chart data</summary><div class="analytics-table-scroll"><table><thead><tr><th>Elapsed</th><th>Awake</th><th>Drowsy</th><th>Unknown</th><th>Failed</th><th>Events</th><th>Episodes</th><th>Chimes</th><th>Mean ms</th><th>Orientation reference</th><th>Orientation deviation</th><th>Orientation unknown</th><th>Orientation episodes</th><th>Fusion unknown</th><th>YOLO only</th><th>Mixed</th><th>Open agreement</th><th>Closure agreement</th><th>Paired sustained pose</th><th>Adaptive chimes</th></tr></thead><tbody id="analyticsRows"></tbody></table></div></details>
         <div class="analytics-footer"><div><p class="fine" id="analyticsNotice" role="status">Loading local history…</p><p class="fine">Only aggregated counts and timings. No media, transcripts or location data. Not a safety score.</p></div><div class="analytics-actions"><button id="analyticsSummary" class="outline" type="button" disabled>Summary CSV ↓</button><button id="analyticsTimeline" class="outline" type="button" disabled>Timeline CSV ↓</button></div></div>
       </section>
-      <section class="panel activity-panel" id="activity">
+      <section class="panel activity-panel" id="activity" hidden>
         <div class="panel-head"><div><span class="panel-subtitle">Session telemetry</span><h2>Event timeline</h2></div><div class="log-actions"><button id="downloadLog" class="outline small" type="button">Export CSV</button><button id="clearEvents" class="outline small" type="button">Clear log</button></div></div>
         <div class="activity-list" id="events" role="log" aria-live="polite"><div class="log-empty">No events yet. Start with a stationary test.</div></div>
       </section>

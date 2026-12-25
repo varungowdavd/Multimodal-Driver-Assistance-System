@@ -207,6 +207,28 @@ class VoiceAPITests(unittest.TestCase):
         return self.client.post("/audio", data={"language": language},
                                 files={"file": ("command.wav", data, "audio/wav")})
 
+    def test_wake_transcription_forces_english_without_classification(self):
+        seen = []
+        self.speech.transcribe = lambda audio, language="auto": seen.append(language) or {
+            "text": "Hey DriveSense, turn on headlights", "transcript_language": language
+        }
+        result = self.client.post("/transcribe", files={"file": ("wake.wav", wave_bytes(), "audio/wav")})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(seen, ["en"])
+        self.assertEqual(result.json()["text"], "Hey DriveSense, turn on headlights")
+        self.assertNotIn("intent", result.json())
+        self.assertNotIn("accepted", result.json())
+
+    def test_wake_transcription_rejects_invalid_and_skips_silence(self):
+        def unexpected(*args, **kwargs):
+            self.fail("Silence/invalid WAV must not invoke transcription")
+        self.speech.transcribe = unexpected
+        for data, expected in [(b"bad", 422), (wave_bytes(silent=True), 200)]:
+            response = self.client.post("/transcribe", files={"file": ("wake.wav", data, "audio/wav")})
+            self.assertEqual(response.status_code, expected)
+            if expected == 200:
+                self.assertEqual(response.json()["text"], "")
+
     def test_health_and_list_commands(self):
         r = self.client.get("/health")
         self.assertEqual(r.status_code, 200)

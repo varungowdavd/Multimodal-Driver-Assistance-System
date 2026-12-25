@@ -64,8 +64,8 @@ test('3D model exposes finite perspective geometry in every tested orbit and bot
   const closed=T.geometry(s,{left:0,right:0}),opened=T.geometry(s,{left:1.13,right:1.13});
   assert.notDeepEqual(closed.faces,opened.faces);
   assert.ok(opened.faces.some(f=>f.glow));
-  assert.ok(T.geometry(s,{left:0,right:0},true).faces.some(f=>f.color==='#67d5c8'));
-  assert.ok(!T.geometry(s,{left:0,right:0},false).faces.some(f=>f.color==='#67d5c8'));
+  assert.ok(T.geometry(s,{left:0,right:0},true).faces.some(f=>f.color==='#a9d4b0'));
+  assert.ok(!T.geometry(s,{left:0,right:0},false).faces.some(f=>f.color==='#a9d4b0'));
   for(const cabin of [true,false]){const mesh=T.geometry(s,{left:1.13,right:1.13},cabin,2);
   for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5,.72]){
     const scene=T.projectScene(mesh,700,360,yaw,.44);
@@ -107,11 +107,11 @@ test('gateway serves twin script and UI uses existing voice path',async t=>{
   assert.match(html,/id="twinCanvas"/);assert.match(html,/digital-twin\.js/);
   assert.equal((await fetch(base+'/digital-twin.js')).status,200);
   assert.equal((await fetch(base+'/vehicle-mesh.js')).status,200);
-  assert.match(html,/data-twin-command="Close left door"/);
-  assert.match(html,/data-twin-command="Turn on headlights"/);
+  assert.doesNotMatch(html,/data-twin-command=/);
+  assert.match(html,/id="wakeTogglePanel"/);
   const dashboard=fs.readFileSync(path.join(__dirname,'../dashboard/dashboard.js'),'utf8');
   assert.match(dashboard,/digitalTwin\?\.applyVoice\(result\)/);
-  assert.match(dashboard,/submitText\(b\.dataset\.twinCommand\)/);
+  assert.match(dashboard,/processWake\(/);
 });
 
 test('GPU buffer has distinct door rigs and dynamic cabin geometry',()=>{

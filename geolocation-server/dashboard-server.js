@@ -10,6 +10,8 @@ const STATIC = new Map([
   ['/session-analytics.js', ['session-analytics.js', 'text/javascript; charset=utf-8']],
   ['/analytics-panel.js', ['analytics-panel.js', 'text/javascript; charset=utf-8']],
   ['/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
+  ['/navigation.js', ['navigation.js', 'text/javascript; charset=utf-8']],
+  ['/wake-listener.js', ['wake-listener.js', 'text/javascript; charset=utf-8']],
   ['/pcm-worklet.js', ['pcm-worklet.js', 'text/javascript; charset=utf-8']],
   ['/alert-policy.js', ['alert-policy.js', 'text/javascript; charset=utf-8']],
   ['/vehicle-mesh.js', ['vehicle-mesh.js', 'text/javascript; charset=utf-8']],
@@ -47,7 +49,7 @@ function route(method, rawUrl) {
   } else {
     if (method === 'GET' && ['/health','/commands'].includes(endpoint)) {}
     else if (method === 'POST' && endpoint === '/predict') limit = 4096;
-    else if (method === 'POST' && endpoint === '/audio') limit = 4 * 1024 * 1024;
+    else if (method === 'POST' && ['/audio','/transcribe'].includes(endpoint)) limit = 4 * 1024 * 1024;
     else return null;
   }
   if (!frame.test(endpoint) && url.search) return null;
@@ -95,7 +97,7 @@ function createDashboardServer({ fatiguePort = 8001, voicePort = 8002, featuresP
     }
     if (req.method === 'POST') {
       const type = req.headers['content-type'] || '';
-      const upload = frame.test(target.endpoint.split('?')[0]) || target.endpoint === '/audio';
+      const upload = frame.test(target.endpoint.split('?')[0]) || ['/audio','/transcribe'].includes(target.endpoint);
       if (target.service==='features' ? type!=='image/jpeg' : upload ? !type.startsWith('multipart/form-data;') : !type.startsWith('application/json')) {
         req.resume(); return json(res, 415, 'Unexpected request content type');
       }
@@ -126,7 +128,7 @@ function createDashboardServer({ fatiguePort = 8001, voicePort = 8002, featuresP
         response.on('error', () => res.destroy());
         response.pipe(res);
       });
-      upstream.setTimeout(target.endpoint === '/audio' ? 240000 : target.service==='features' ? 5000 : 60000, () => {
+      upstream.setTimeout(['/audio','/transcribe'].includes(target.endpoint) ? 240000 : target.service==='features' ? 5000 : 60000, () => {
         json(res, 504, 'Local service timed out'); upstream.destroy();
       });
       upstream.on('error', () => json(res, 503, 'Local ' + target.service + ' service unavailable'));

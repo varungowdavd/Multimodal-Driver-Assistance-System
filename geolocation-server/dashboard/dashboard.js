@@ -6,17 +6,18 @@ const errorMessage = error => error?.message || String(error);
 const healthState = { fatigue: false, voice: false, geo: false, features:false };
 let healthBusy = false;
 
-async function request(url, { timeout = 15000, ...options } = {}) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+async function request(url, { timeout = 15000, signal, ...options } = {}) {
+  const deadline=AbortSignal.timeout(timeout);
+  const response = await fetch(url, { ...options, signal:signal?AbortSignal.any([signal,deadline]):deadline });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Request failed (' + response.status + ')');
   return body;
 }
 const jsonPost = (url, body, timeout) => request(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body), timeout });
-const upload = (url, file, name, timeout, fields = {}) => {
+const upload = (url, file, name, timeout, fields = {}, signal) => {
   const form = new FormData(); form.append('file', file, name);
   for(const [key,value] of Object.entries(fields))form.append(key,value);
-  return request(url, { method:'POST', body:form, timeout });
+  return request(url, { method:'POST', body:form, timeout, signal });
 };
 
 const eventHistory=[];
@@ -67,10 +68,6 @@ async function refreshHealth() {
 }
 $('refresh').addEventListener('click', refreshHealth);
 refreshHealth(); setInterval(refreshHealth, 15000);
-document.querySelectorAll('.sidebar nav a').forEach(a => a.addEventListener('click', () => {
-  document.querySelectorAll('.sidebar nav a').forEach(link => link.classList.toggle('active', link === a));
-}));
-
 // Each camera run owns one server-side temporal session. No client-side fatigue
 // inference, no automatic activation on page load, no saved media.
 let cameraRun = null, cameraClosing = false, lastObservationAt = 0;
@@ -453,32 +450,22 @@ setInterval(updateWarning,200);
 // Voice commands use the existing text and WAV endpoints. Simulated state only.
 const digitalTwin = window.DriveSenseTwin.mount(document,window);
 // No actual command execution. AudioWorklet delivers mono PCM; stop the microphone before POST.
-let voiceBusy=false, micRun=null, voiceCatalog=null, catalogBusy=false;
-const VOICE_LANGUAGES={auto:'Auto detect',en:'English',kn:'Kannada',hi:'Hindi'};
-const QUICK_INTENTS=['lights_on','left_door_close','air_conditioning_on','volume_up'];
-function currentVoiceLanguage(){const value=$('voiceLanguage').value;return Object.hasOwn(VOICE_LANGUAGES,value)?value:'auto';}
+let voiceBusy=false, micRun=null, wakeRun=null, voiceCatalog=null, catalogBusy=false;
+const VOICE_LANGUAGES={en:'English',kn:'Kannada',hi:'Hindi'};
+function currentVoiceLanguage(){return 'en';}
 function resetVoiceResult(){
   set('voiceAccepted','—');set('voiceScore','—');set('voiceLatency','— ms');
   set('voiceTranscript','Waiting for result…');set('voiceLanguageResult','—');
   set('voiceResponse','');$('voiceCanonical').hidden=true;
 }
-function voiceExampleButton(row,code){
-  const example=row.examples?.[code];
-  if(typeof example!=='string'||!example.trim()||example.length>500)return null;
-  const b=document.createElement('button');b.type='button';b.dataset.command=example;b.textContent=example;b.lang=code;b.disabled=voiceBusy;
-  b.addEventListener('click',()=>{$('commandInput').value=example;submitText(example);});
-  return b;
-}
 function renderVoiceExamples(){
-  if(!voiceCatalog)return;
-  const mode=currentVoiceLanguage(),code=mode==='auto'?'en':mode;
-  const quick=$('voiceSuggestions'),catalog=$('voiceCatalog');quick.replaceChildren();catalog.replaceChildren();
-  for(const intent of QUICK_INTENTS){
-    const row=voiceCatalog.find(r=>r.intent===intent);
-    if(row){const b=voiceExampleButton(row,code);if(b)quick.append(b);}
+  const catalog=$('voiceCatalog');catalog.replaceChildren();
+  for(const row of voiceCatalog||[]){
+    const example=row.examples?.en;
+    if(typeof example!=='string'||!example.trim()||example.length>500)continue;
+    const entry=document.createElement('span');entry.textContent=example;entry.lang='en';catalog.append(entry);
   }
-  for(const row of voiceCatalog){const b=voiceExampleButton(row,code);if(b)catalog.append(b);}
-  if(!quick.children.length)set('voiceSuggestions','Type or record one supported command.');
+  if(!catalog.children.length)set('voiceCatalog','Type or record a supported English command.');
 }
 async function loadVoiceCatalog(){
   if(catalogBusy)return;catalogBusy=true;
@@ -487,20 +474,19 @@ async function loadVoiceCatalog(){
     if(!Array.isArray(result.commands))throw new Error('Invalid command catalog');
     voiceCatalog=result.commands.filter(row=>row&&typeof row.intent==='string'&&row.examples&&typeof row.examples==='object');
     renderVoiceExamples();
-  }catch{if(!voiceCatalog)set('voiceSuggestions','Examples unavailable. Refresh services to retry.');}
+  }catch{if(!voiceCatalog)set('voiceCatalog','Examples unavailable. Refresh services to retry.');}
   finally{catalogBusy=false;}
 }
-$('voiceLanguage').addEventListener('change',()=>{
-  const mode=currentVoiceLanguage();
-  $('commandInput').placeholder={auto:'Type in English, Kannada or Hindi',en:'Try: Turn on headlights',kn:'ಉದಾ: ಲೈಟ್ ಆನ್ ಮಾಡಿ',hi:'जैसे: लाइट चालू करो'}[mode];
-  renderVoiceExamples();if(!voiceCatalog)loadVoiceCatalog();
-});
 $('refresh').addEventListener('click',loadVoiceCatalog);loadVoiceCatalog();
 function voiceControls(busy, recording=false) {
-  voiceBusy=busy; $('sendCommand').disabled=busy; $('commandInput').disabled=busy; $('voiceLanguage').disabled=busy;
-  document.querySelectorAll('[data-command],[data-twin-command]').forEach(el=>el.disabled=busy);
-  $('recordVoice').disabled=busy&&!recording; set('recordVoice',recording?'■ Cancel':'● Record');
+  voiceBusy=busy;
+  // One microphone mode at a time; disable manual requests while wake mode is enabled.
+  const locked=busy||!!wakeRun;
+  $('sendCommand').disabled=locked; $('commandInput').disabled=locked;
+  $('recordVoice').disabled=locked&&!recording;
+  set('recordVoice',recording?'■ Cancel':'● Record');
   $('voiceStage').classList.toggle('recording',recording);
+  for(const id of ['wakeToggle','wakeTogglePanel'])$(id).disabled=busy&&!wakeRun;
 }
 function renderVoice(result) {
   if(typeof window!=='undefined')window.DriveSenseAnalyticsPanel?.voice(result.accepted);
@@ -523,7 +509,7 @@ function renderVoice(result) {
   set('voiceLatency',Number.isFinite(result.processing_ms)?Math.round(result.processing_ms)+' ms':'— ms');
   set('voiceStatus',result.accepted?'Command recognized':'Command rejected');
   const simulation=digitalTwin?.applyVoice(result);
-  set('voiceHint',simulation?.handled?'Simulation · '+simulation.description:result.reason==='uncertain_language'?'Select your language and repeat the command. No action applied.':result.reason==='unsupported_language'?'Select English, Kannada or Hindi. No action applied.':'No simulated action applied. Try a listed command.');
+  set('voiceHint',simulation?.handled?'Simulation · '+simulation.description:result.reason==='uncertain_language'?'Repeat the command clearly in English. No action applied.':result.reason==='unsupported_language'?'Use an English command. No action applied.':'No simulated action applied. Try a listed command.');
   if(simulation?.changed)log('Digital twin updated',simulation.description);
   log(result.accepted?'Voice command recognized':'Voice command rejected',result.accepted?String(result.intent).replaceAll('_',' '):'No supported intent accepted',result.accepted?'':'warn');
 }
@@ -531,16 +517,12 @@ function voiceError(error) {
   resetVoiceResult();set('voiceTranscript','Command unavailable');set('voiceStatus','Command unavailable'); set('voiceHint',errorMessage(error)); log('Voice request failed',errorMessage(error),'error');
 }
 async function submitText(text) {
-  if(voiceBusy||!text.trim())return;
+  if(voiceBusy||wakeRun||!text.trim())return;
   const language=currentVoiceLanguage();resetVoiceResult();voiceControls(true);set('voiceStatus','Analyzing command…');set('voiceHint','Waiting for the local intent classifier.');
   try { renderVoice(await jsonPost('/api/voice/predict',{text:text.trim(),language},65000)); }
   catch(error){voiceError(error);}finally{voiceControls(false);}
 }
 $('commandForm').addEventListener('submit',e=>{e.preventDefault();submitText($('commandInput').value);});
-document.querySelectorAll('[data-twin-command]').forEach(b=>b.addEventListener('click',()=>{
-  $('commandInput').value=b.dataset.twinCommand;
-  submitText(b.dataset.twinCommand);
-}));
 function wavBlob(samples, rate) {
   const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b);
   const write=(offset,str)=>{for(let i=0;i<str.length;i++)v.setUint8(offset+i,str.charCodeAt(i));};
@@ -551,12 +533,15 @@ function wavBlob(samples, rate) {
   return new Blob([b],{type:'audio/wav'});
 }
 async function releaseMic(run) {
-  clearTimeout(run.timer);stopTracks(run.stream);run.node?.disconnect();run.source?.disconnect();
+  if(run.released)return;
+  run.released=true;clearTimeout(run.timer);stopTracks(run.stream);
+  if(run.node){run.node.port.onmessage=null;try{run.node.disconnect();}catch{}}
+  try{run.source?.disconnect();}catch{}
   if(run.context&&run.context.state!=='closed')await run.context.close().catch(()=>{});
 }
 async function recordVoice() {
   if(micRun){const run=micRun;run.cancelled=true;run.finish?.(null);await releaseMic(run);if(micRun===run)micRun=null;voiceControls(false);set('voiceStatus','Recording cancelled');set('voiceHint','No audio was submitted.');return;}
-  if(voiceBusy)return;
+  if(voiceBusy||wakeRun)return;
   if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext)return voiceError(new Error('Microphone or Web Audio is unavailable.'));
   const run={cancelled:false,stream:null,context:null,node:null,source:null,language:currentVoiceLanguage()};micRun=run;
   voiceControls(true,true);set('voiceStatus','Requesting microphone…');set('voiceHint','Starting consents to five seconds of local audio processing.');
@@ -587,6 +572,84 @@ async function recordVoice() {
   finally{await releaseMic(run);if(micRun===run)micRun=null;if(!run.cancelled)voiceControls(false);}
 }
 $('recordVoice').addEventListener('click',recordVoice);
+
+// Explicit consent once per app session. The wake phrase is recognized locally
+// from bounded speech-like segments, not by a cloud microphone service.
+function wakeUI(state,status,detail){
+  $('wakeModule').dataset.state=state;$('wakeTopState').dataset.state=state;
+  set('wakeStatus',status);set('wakeHint',detail);
+  set('wakeTopLabel',state==='off'||state==='error'?'Microphone off':state==='starting'?'Requesting mic':state==='awake'?'Assistant awake':'Hands-free on');
+  for(const id of ['wakeToggle','wakeTogglePanel']){
+    const button=$(id);button.setAttribute('aria-pressed',String(!!wakeRun));
+    button.textContent=wakeRun?'Disable hands-free':'Enable hands-free';
+  }
+}
+function sleepWake(run){
+  if(wakeRun!==run)return;
+  wakeUI('standby','Waiting for wake phrase','Say “Hey DriveSense” followed by a command, or wait for the awake indicator.');
+}
+async function stopWake(message='Hands-free is off',state='off'){
+  const run=wakeRun;
+  wakeRun=null;
+  if(run){run.cancelled=true;run.gate.reset();run.abort?.abort();clearInterval(run.expiry);await releaseMic(run).catch(()=>{});}
+  if(!wakeRun){wakeUI(state,message,state==='error'?'Check microphone permission and the local voice service. Enable again to retry.':'Microphone released. Enable hands-free again or use an English text command.');voiceControls(false);}
+}
+async function processWake(run,samples,rate){
+  if(wakeRun!==run||run.busy)return;
+  run.busy=true;run.abort=new AbortController();
+  const signal=run.abort.signal,captured=performance.now();
+  wakeUI('processing','Listening locally…','Recognizing the speech segment on your computer.');
+  try{
+    const heard=await upload('/api/voice/transcribe',wavBlob(samples,rate),'wake.wav',245000,{},signal);
+    if(wakeRun!==run||run.cancelled)return;
+    const decision=run.gate.consume(heard.text,captured);
+    if(decision.type==='awake'){
+      // Start the follow-up window when the wake acknowledgement is visible,
+      // not when the potentially slow CPU transcription began.
+      run.gate.until=performance.now()+run.gate.windowMs;
+      wakeUI('awake','I’m listening','Say one English vehicle command within 10 seconds.');
+    }else if(decision.type==='command'){
+      wakeUI('processing','Understanding command…','Only the virtual vehicle can change.');
+      resetVoiceResult();
+      const result=await request('/api/voice/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:decision.text,language:'en'}),timeout:65000,signal});
+      if(wakeRun!==run||run.cancelled)return;
+      renderVoice(result);sleepWake(run);
+    }else if(run.gate.awake(performance.now())){
+      wakeUI('awake','I’m listening','Say one English vehicle command within 10 seconds.');
+    }else sleepWake(run);
+  }catch(error){if(wakeRun===run&&!run.cancelled)await stopWake('Hands-free unavailable: '+errorMessage(error),'error');}
+  finally{run.busy=false;run.buffer?.reset();}
+}
+async function startWake(){
+  if(wakeRun||voiceBusy||micRun)return;
+  if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext){wakeUI('error','Microphone unavailable','Use an English text command.');return;}
+  const run={cancelled:false,busy:false,gate:new window.DriveSenseWake.PhraseGate()};wakeRun=run;
+  voiceControls(false);wakeUI('starting','Requesting microphone…','Enable only if you consent to ongoing local speech processing. No audio is saved.');
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+    if(wakeRun!==run){stopTracks(stream);return;}
+    run.stream=stream;
+    try{run.context=new AudioContext({sampleRate:16000});}catch{run.context=new AudioContext();}
+    const rate=run.context.sampleRate;
+    if(rate<8000||rate>48000)throw new Error('Unsupported sample rate');
+    await run.context.audioWorklet.addModule('/pcm-worklet.js');
+    if(wakeRun!==run)return;
+    await run.context.resume();if(wakeRun!==run)return;
+    run.buffer=new window.DriveSenseWake.UtteranceBuffer(rate);
+    run.source=run.context.createMediaStreamSource(stream);
+    run.node=new AudioWorkletNode(run.context,'pcm-capture',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    run.node.port.onmessage=e=>{
+      if(wakeRun!==run||run.busy)return; // never queue utterances during inference
+      const samples=run.buffer.push(e.data);if(samples)void processWake(run,samples,rate);
+    };
+    for(const track of stream.getTracks())track.addEventListener?.('ended',()=>{if(wakeRun===run)void stopWake('Microphone disconnected','error');});
+    run.source.connect(run.node);run.node.connect(run.context.destination);
+    run.expiry=setInterval(()=>{if(wakeRun===run&&!run.busy&&run.gate.until&&!run.gate.awake(performance.now())){run.gate.reset();sleepWake(run);}},300);
+    sleepWake(run);
+  }catch(error){if(wakeRun===run)await stopWake('Hands-free unavailable: '+errorMessage(error),'error');}
+  finally{if(wakeRun!==run)await releaseMic(run).catch(()=>{});}
+}
+for(const id of ['wakeToggle','wakeTogglePanel'])$(id).addEventListener('click',()=>wakeRun?stopWake():startWake());
 
 // Four test sockets with deterministic coordinates. Registration and periodic
 // renewal are explicit; the server controls matching, expiry and deduplication.
@@ -683,5 +746,6 @@ window.addEventListener('pagehide',()=>{
   stopTracks(cameraRun?.stream);if(cameraRun)cameraRun.closed=true;
   alertPolicy.reset();stopSound();audio?.close().catch(()=>{});
   if(micRun){micRun.cancelled=true;stopTracks(micRun.stream);}
+  void stopWake();
   stopGeo();
 });

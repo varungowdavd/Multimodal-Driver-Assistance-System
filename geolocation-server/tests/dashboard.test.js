@@ -12,6 +12,8 @@ test('gateway accepts only documented methods and paths',()=>{
   assert.equal(route('POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=1').limit,9*1024*1024);
   assert.equal(route('DELETE','/api/fatigue/monitor/sessions/'+id).service,'fatigue');
   assert.equal(route('POST','/api/voice/audio').service,'voice');
+  assert.equal(route('POST','/api/voice/transcribe').service,'voice');
+  assert.equal(route('GET','/api/voice/transcribe'),null);
   assert.equal(route('POST','/api/features/observe').service,'features');
   assert.equal(route('POST','/api/features/observe?x=1'),null);
   for(const [method,url] of [['GET','/api/voice/docs'],['POST','/api/fatigue/health'],['GET','/api/fatigue/health?x=1'],['POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=0'],['POST','/api/fatigue/monitor/sessions/'+id+'/frame?sequence=1&other=2'],['GET','/api/voice/../fatigue/health?x=1']]){
@@ -38,12 +40,14 @@ async function setup(t) {
 test('serves cockpit UI, scripts and aggregate health without media permissions on load',async t=>{
   const {url}=await setup(t);
   const res=await fetch(url);assert.equal(res.status,200);
-  assert.match(await res.text(),/Driver cockpit/);
+  assert.match(await res.text(),/id="viewTitle">Cockpit/);
   assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);
   assert.equal((await fetch(url+'/dashboard.js')).status,200);
   assert.equal((await fetch(url+'/pcm-worklet.js')).status,200);
   assert.equal((await fetch(url+"/alert-policy.js")).status,200);
   assert.equal((await fetch(url+"/radar-3d.js")).status,200);
+  assert.equal((await fetch(url+'/wake-listener.js')).status,200);
+  assert.equal((await fetch(url+'/navigation.js')).status,200);
   const alert=await fetch(url+'/warning.wav');assert.equal(alert.status,200);assert.equal(alert.headers.get('content-type'),'audio/wav');assert.equal(Buffer.from(await alert.arrayBuffer()).subarray(0,4).toString(),'RIFF');
   assert.equal((await fetch(url+'/health').then(r=>r.json())).mode,'simulation');
   assert.equal((await fetch(url+'/package.json')).status,404);
@@ -53,6 +57,10 @@ test('proxies real routes to the correct fixed local service',async t=>{
   const fatigue=await fetch(url+'/api/fatigue/health').then(r=>r.json());assert.equal(fatigue.service,'fatigue');
   const voice=await fetch(url+'/api/voice/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"text":"Turn on AC"}'}).then(r=>r.json());
   assert.equal(voice.service,'voice');assert.equal(voice.path,'/predict');assert.deepEqual(JSON.parse(voice.body),{text:'Turn on AC'});
+  const wake=new FormData();wake.append('file',new Blob(['RIFF'],{type:'audio/wav'}),'wake.wav');
+  const transcription=await fetch(url+'/api/voice/transcribe',{method:'POST',body:wake}).then(r=>r.json());
+  assert.equal(transcription.path,'/transcribe');assert.equal(transcription.service,'voice');
+  assert.match(transcription.body,/wake.wav/);
   const form=new FormData();form.append('file',new Blob(['frame'],{type:'image/jpeg'}),'frame.jpg');
   const frame=await fetch(url+'/api/fatigue/monitor/sessions/'+id+'/frame?sequence=7',{method:'POST',body:form}).then(r=>r.json());
   assert.equal(frame.path,'/monitor/sessions/'+id+'/frame?sequence=7');assert.match(frame.body,/frame.jpg/);
@@ -65,6 +73,7 @@ test('blocks foreign origins, disallowed content types and oversized JSON',async
   assert.equal((await fetch(url+'/api/voice/predict',{method:'POST',body:'bad'})).status,415);
   assert.equal((await fetch(url+'/api/voice/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'x'.repeat(5000)})})).status,413);
   assert.equal((await fetch(url+'/api/voice/unknown')).status,404);
+  assert.equal((await fetch(url+'/api/voice/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,415);
   assert.equal((await fetch(url+'/api/features/observe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,415);
   assert.equal((await fetch(url+'/api/features/observe',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:'x'.repeat(512*1024+1)})).status,413);
 });
